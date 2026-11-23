@@ -2,8 +2,18 @@
 <!-- Banc de câblage · © 2026 Olivier Lesenfants · Tous droits réservés. Logiciel propriétaire, non open source. Toute copie, modification ou diffusion est interdite sans autorisation écrite de l’auteur. -->
 <html lang="fr">
 <head>
-<script>/* ouvert depuis la Plateforme technique : noté avant que l'app ne nettoie l'adresse (bouton « ← Plateforme ») */
-try{ if(/(^|[#&])plateforme(&|$)/.test(location.hash)) sessionStorage.setItem('depuisPlateforme','1'); }catch(e){}</script>
+<script>/* ouvert depuis la Plateforme technique : noté avant que l'app ne nettoie l'adresse.
+   PT.embed : ouvert DANS la plateforme (panneau) ; PT.origin : adresse de la plateforme, seule destinataire des messages. */
+window.PT = (function(){
+  var h = location.hash, pt = {hash: h, embed: false, origin: 'https://isr-maintenance.github.io'};
+  try{ if(/(^|[#&])plateforme(&|$)/.test(h)) sessionStorage.setItem('depuisPlateforme','1'); }catch(e){}
+  if(window.parent !== window && /(^|[#&])embed(&|$)/.test(h)){
+    var o = '';
+    try{ o = (location.ancestorOrigins && location.ancestorOrigins[0]) || new URL(document.referrer).origin; }catch(e){}
+    if(o === pt.origin || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o)){ pt.embed = true; pt.origin = o; }
+  }
+  return pt;
+})();</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#d9520c">
@@ -4491,7 +4501,36 @@ const wsGet = k => { try{ return WS ? WS.getItem(k) : null; }catch(e){ return nu
 try{ [TRIESKEY, NAMEKEY, 'banc-cablage-v1'].forEach(k => localStorage.removeItem(k)); }catch(e){}
 try{ TRIES = JSON.parse(wsGet(TRIESKEY) || '{}') || {}; }catch(e){ TRIES = {}; }
 function triesOf(k){ if(!TRIES[k]) TRIES[k] = {n:0, ok:null, last:''}; return TRIES[k]; }
-function saveTries(){ wsSet(TRIESKEY, JSON.stringify(TRIES)); accTrack(); }
+function saveTries(){ wsSet(TRIESKEY, JSON.stringify(TRIES)); accTrack(); ptAnnonce(); }
+/* Plateforme technique (Banc ouvert dans la plateforme) : chaque défi réussi lui est signalé, une fois par session ;
+   elle le coche dans le cours de l'élève. #defi=clé:niveau ouvre directement ce défi. */
+function ptAnnonce(){
+  if(!window.PT || !PT.embed) return;
+  let deja = {};
+  try{ deja = JSON.parse(wsGet('ptAnnonces') || '{}') || {}; }catch(e){}
+  let neuf = false;
+  Object.entries(TRIES).forEach(([k, r]) => {
+    if(!r || r.ok == null || deja[k]) return;
+    const [key, lvl, step] = k.split(':'), ex = EX[key] || {};
+    // défi complet : la dernière étape (câblage) pour une fiche ou un exercice 3Q, sinon la vérification du défi
+    const complet = (ex.fiche || ex.q3) ? step === 'cab' : !step;
+    try{ window.parent.postMessage({src:'banc', type:'reussi', k: key + ':' + (+lvl || 1), complet, titre: ex.title || key}, PT.origin); deja[k] = 1; neuf = true; }catch(e){}
+  });
+  if(neuf) wsSet('ptAnnonces', JSON.stringify(deja));
+}
+let ptDefiFait = false;
+function ptDefiLien(){
+  const m = /[#&]defi=([\w.\-]+)(?:(?::|%3A)(\d))?/.exec((window.PT && PT.hash) || '');
+  if(!m || ptDefiFait) return false;
+  ptDefiFait = true;
+  const k = m[1], lvl = +m[2] || 1;
+  if(!EX[k]){ flash('Défi introuvable dans cette version du Banc : ' + k); return false; }
+  ['#mEx', '#mCpt', '#mFin'].forEach(id => { const el = $(id); if(el) el.hidden = true; });
+  // première ouverture : la filière se déduit du défi demandé (pas de fenêtre de choix par-dessus)
+  if(!FIL) setFil(/bâtiment|3Q|Simulateur du local/i.test(EX[k].grp || '') ? 'bat' : 'elec'); else $('#mFil').hidden = true;
+  try{ loadExample(k, lvl); }catch(e){ return false; }
+  return true;
+}
 const nth = n => n === 1 ? '1er' : n + 'e';
 function triesText(k){
   const r = TRIES[k];
@@ -4595,7 +4634,7 @@ exBody.addEventListener('click', e => {
 
 /* ---------- persistence & sharing ---------- */
 const STORE = 'banc-cablage-v1';
-const APP_VERSION = '9.24';
+const APP_VERSION = '9.25';
 function save(){ wsSet(STORE, JSON.stringify({S, consigne, v: APP_VERSION})); }
 function restore(){ try{ const d = JSON.parse(wsGet(STORE) || 'null'); if(d && d.S && Array.isArray(d.S.comps) && d.S.comps.length){ S = d.S; consigne = d.consigne || null;
       if(consigne && consigne.kind === 'ex' && EDITION !== 'prof'){ S = {comps:[], wires:[], next:d.S.next || 1}; consigne = null; return false; }
@@ -4636,6 +4675,7 @@ $('#btnClear').onclick = () => {
 $('#btnEx').onclick = () => { renderExList(); $('#mEx').hidden = false; };
 $('#btnHelp').onclick = () => { $('#mHelp').hidden = false; };
 const HIST = [
+  {v:'9.25', d:'23 novembre 2026', t:'Dans la Plateforme technique', l:['Le Banc peut s’ouvrir à l’intérieur de la plateforme de l’école, sans nouvel onglet ni nouvelle connexion.', 'Un chapitre de la plateforme peut ouvrir directement un défi précis ; quand l’élève le réussit, il est coché dans son cours.']},
   {v:'9.24', d:'19 novembre 2026', t:'Gestion des comptes plus claire', l:['Pendant un enregistrement (retirer un accès, autoriser, changer une classe…), la liste indique « Enregistrement en cours… » et ne réagit plus aux clics, puis confirme ce qui a été fait.']},
   {v:'9.23', d:'19 novembre 2026', t:'Ouverture depuis la Plateforme technique', l:['Ouvert depuis la plateforme de l’école, le Banc se connecte tout seul avec le compte de la plateforme : plus besoin de passer par la page Google.','L’accès d’un élève reste à autoriser par son professeur, comme avant.','Un bouton « ← Plateforme » permet d’y revenir.']},
   {v:'9.22', d:'16 novembre 2026', t:'Classes des élèves', l:['« Mes élèves » / « Gestion des comptes » : la classe de chaque élève se choisit directement dans la liste, enregistrée tout de suite.','Les professeurs peuvent aussi attribuer ou changer la classe d’un élève.','Nouveau filtre « Sans classe » pour retrouver les élèves connectés sans préciser leur classe.']},
@@ -5513,12 +5553,14 @@ setTimeout(() => {
   if(hp && cptOn()){
     // ouvert depuis la Plateforme technique : son ticket remplace la connexion Google
     accApi('sso', {ticket: hp[1]}).then(r => { ACC = {cle: r.cle, statut:'attente', role:'eleve', complet:'', prenom:'', email:''}; accSave(); return accRefresh(true); })
-      .then(() => { accUI(); accWelcome(); }).catch(e => flash('Connexion par la plateforme impossible : ' + e.message));
+      .then(() => { accUI(); if(!ptDefiLien()) accWelcome(); }).catch(e => { flash('Connexion par la plateforme impossible : ' + e.message); ptDefiLien(); });
   } else if(hm && cptOn()){
     ACC = {cle: hm[1], statut:'attente', role:'eleve', complet:'', prenom:'', email:''}; accSave();
     accRefresh(true).then(() => { accWelcome(); }).catch(e => flash(e.message));
-  } else if(ACC && cptOn()) accRefresh(false);
+  } else if(ACC && cptOn()) accRefresh(false).then(ptDefiLien, ptDefiLien);
+  else setTimeout(ptDefiLien, 300);
   accUI();
+  ptAnnonce();
   $('#btnCompte').onclick = openCpt;
   $('#elRef').onclick = () => elLoad();
   document.addEventListener('click', e => { const b = e.target.closest('[data-cpt]'); if(b){ e.preventDefault(); openCpt(); } });
@@ -5965,10 +6007,12 @@ requestAnimationFrame(() => { render(); fit(); });
 })();
 </script>
 <script>
-/* ouverture depuis la Plateforme technique : bouton « ← Plateforme » pour y revenir */
+/* ouverture depuis la Plateforme technique dans un nouvel onglet : bouton « ← Plateforme » pour y revenir.
+   Ouvert DANS la plateforme (PT.embed), pas de bouton : la plateforme a le sien. */
 (function(){
   var U = 'https://isr-maintenance.github.io/plateforme/';
-  try { if (/(^|[#&])plateforme(&|$)/.test(location.hash)) sessionStorage.setItem('depuisPlateforme', '1'); if (sessionStorage.getItem('depuisPlateforme') !== '1') return; } catch (e) { return; }
+  if (window.PT && PT.embed) return;
+  try { if (sessionStorage.getItem('depuisPlateforme') !== '1') return; } catch (e) { return; }
   var b = document.createElement('a');
   b.href = U; b.textContent = '← Plateforme'; b.title = 'Revenir à la plateforme technique';
   b.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:9999;background:#1d1d1f;color:#fff;font:600 14px/1 system-ui,sans-serif;padding:10px 14px;border-radius:999px;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.25)';
