@@ -7,10 +7,14 @@
 window.PT = (function(){
   var h = location.hash, pt = {hash: h, embed: false, origin: 'https://isr-maintenance.github.io'};
   try{ if(/(^|[#&])plateforme(&|$)/.test(h)) sessionStorage.setItem('depuisPlateforme','1'); }catch(e){}
-  if(window.parent !== window && /(^|[#&])embed(&|$)/.test(h)){
+  // dans la plateforme : à l'ouverture (#…&embed) ou après un rechargement dans le panneau (mémorisé pour la session)
+  var mem = ''; try{ mem = sessionStorage.getItem('ptEmbed') || ''; }catch(e){}
+  if(window.parent !== window && (/(^|[#&])embed(&|$)/.test(h) || mem)){
     var o = '';
-    try{ o = (location.ancestorOrigins && location.ancestorOrigins[0]) || new URL(document.referrer).origin; }catch(e){}
-    if(o === pt.origin || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o)){ pt.embed = true; pt.origin = o; }
+    try{ o = (location.ancestorOrigins && location.ancestorOrigins[0]) || ''; }catch(e){}
+    if(!o) try{ o = new URL(document.referrer).origin; }catch(e){}
+    if(o === location.origin) o = mem;
+    if(o === pt.origin || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o)){ pt.embed = true; pt.origin = o; try{ sessionStorage.setItem('ptEmbed', o); }catch(e){} }
   }
   return pt;
 })();</script>
