@@ -5,7 +5,7 @@
 <script>/* ouvert depuis la Plateforme technique : noté avant que l'app ne nettoie l'adresse.
    PT.embed : ouvert DANS la plateforme (panneau) ; PT.origin : adresse de la plateforme, seule destinataire des messages. */
 window.PT = (function(){
-  var h = location.hash, pt = {hash: h, embed: false, origin: 'https://isr-maintenance.github.io'};
+  var h = location.hash, pt = {hash: h, embed: false, origin: 'https://isr-maintenance.github.io', rapport: /(^|[#&])rapport(&|$)/.test(h)};   // rapport : ouvert depuis un rapport de TP (bouton « Joindre au rapport »)
   try{ if(/(^|[#&])plateforme(&|$)/.test(h)) sessionStorage.setItem('depuisPlateforme','1'); }catch(e){}
   // dans la plateforme : à l'ouverture (#…&embed) ou après un rechargement dans le panneau (mémorisé pour la session)
   var mem = ''; try{ mem = sessionStorage.getItem('ptEmbed') || ''; }catch(e){}
@@ -714,7 +714,7 @@ textarea#codeTxt{width:100%;box-sizing:border-box;min-height:180px;font-family:v
   <div class="top"><h2>Capture</h2><button class="btn ghost" data-close>Fermer</button></div>
   <p class="shotnote">L’image reprend ton nom, la date, le défi, le résultat de la vérification et tout le schéma (même la partie hors de l’écran).</p>
   <div class="shotprev"><img id="shotImg" alt="Aperçu de la capture"></div>
-  <div class="shotacts"><button class="btn primary" id="shotCopy">Copier l’image</button><button class="btn" id="shotShare" hidden>Partager…</button><button class="btn" id="shotDl">Enregistrer l’image</button></div>
+  <div class="shotacts"><button class="btn primary" id="shotJoin" hidden>📎 Joindre au rapport de TP</button><button class="btn primary" id="shotCopy">Copier l’image</button><button class="btn" id="shotShare" hidden>Partager…</button><button class="btn" id="shotDl">Enregistrer l’image</button></div>
   <p class="shotnote">Pour un devoir Classroom : « Ajouter ou créer » › « Fichier », puis choisis l’image enregistrée. L’image copiée se colle (Ctrl+V) dans un Google Docs ou Slides. Sur smartphone, « Partager » propose directement Classroom.</p>
   <p class="shotnote">Fichier : <span id="shotName"></span></p>
 </div></div>
@@ -4638,7 +4638,7 @@ exBody.addEventListener('click', e => {
 
 /* ---------- persistence & sharing ---------- */
 const STORE = 'banc-cablage-v1';
-const APP_VERSION = '9.25';
+const APP_VERSION = '9.26';
 function save(){ wsSet(STORE, JSON.stringify({S, consigne, v: APP_VERSION})); }
 function restore(){ try{ const d = JSON.parse(wsGet(STORE) || 'null'); if(d && d.S && Array.isArray(d.S.comps) && d.S.comps.length){ S = d.S; consigne = d.consigne || null;
       if(consigne && consigne.kind === 'ex' && EDITION !== 'prof'){ S = {comps:[], wires:[], next:d.S.next || 1}; consigne = null; return false; }
@@ -4679,6 +4679,7 @@ $('#btnClear').onclick = () => {
 $('#btnEx').onclick = () => { renderExList(); $('#mEx').hidden = false; };
 $('#btnHelp').onclick = () => { $('#mHelp').hidden = false; };
 const HIST = [
+  {v:'9.26', d:'26 novembre 2026', t:'Schéma dans le rapport de TP', l:['Ouvert depuis un rapport de TP de la Plateforme technique, la capture propose « Joindre au rapport de TP » : le schéma s’ajoute aux annexes du rapport de l’élève.']},
   {v:'9.25', d:'23 novembre 2026', t:'Dans la Plateforme technique', l:['Le Banc peut s’ouvrir à l’intérieur de la plateforme de l’école, sans nouvel onglet ni nouvelle connexion.', 'Un chapitre de la plateforme peut ouvrir directement un défi précis ; quand l’élève le réussit, il est coché dans son cours.']},
   {v:'9.24', d:'19 novembre 2026', t:'Gestion des comptes plus claire', l:['Pendant un enregistrement (retirer un accès, autoriser, changer une classe…), la liste indique « Enregistrement en cours… » et ne réagit plus aux clics, puis confirme ce qui a été fait.']},
   {v:'9.23', d:'19 novembre 2026', t:'Ouverture depuis la Plateforme technique', l:['Ouvert depuis la plateforme de l’école, le Banc se connecte tout seul avec le compte de la plateforme : plus besoin de passer par la page Google.','L’accès d’un élève reste à autoriser par son professeur, comme avant.','Un bouton « ← Plateforme » permet d’y revenir.']},
@@ -5028,6 +5029,7 @@ async function openShot(){
     $('#shotImg').src = shotURL; $('#shotName').textContent = shotName;
     let canShare = false; try{ canShare = !!(navigator.canShare && navigator.canShare({files: [new File([b], shotName, {type:'image/png'})]})); }catch(e){}
     $('#shotShare').hidden = !canShare;
+    $('#shotJoin').hidden = !(window.PT && PT.embed && PT.rapport);
     $('#mShot').hidden = false;
   }catch(e){ console.error('capture', e); flash('La capture n’a pas pu être réalisée sur cet appareil.'); }
   finally{ btn.disabled = false; }
@@ -5039,6 +5041,19 @@ $('#shotCopy').onclick = async () => {
     await navigator.clipboard.write([new ClipboardItem({'image/png': shotBlob})]);
     flash('Image copiée. Colle-la avec Ctrl+V (ou appui long › Coller).');
   }catch(e){ flash('Ce navigateur bloque la copie d’image : utilise « Enregistrer l’image ».'); }
+};
+/* Plateforme technique : la capture va dans le rapport de TP de l'élève (image JPEG, 1800 px de large au plus) */
+$('#shotJoin').onclick = async () => {
+  const btn = $('#shotJoin'); if(!shotBlob || !window.PT || !PT.embed) return; btn.disabled = true;
+  try{
+    const img = await createImageBitmap(shotBlob), k = Math.min(1, 1800 / img.width), c = document.createElement('canvas');
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+    let q = 0.85, data = c.toDataURL('image/jpeg', q); while(data.length > 450000 && q > 0.45){ q -= 0.1; data = c.toDataURL('image/jpeg', q); }
+    window.parent.postMessage({src:'banc', type:'joindre', t: consigne && consigne.title ? 'Schéma : ' + consigne.title : 'Schéma du Banc de câblage', data}, PT.origin);
+    $('#mShot').hidden = true; flash('Schéma envoyé dans ton rapport de TP.');
+  }catch(e){ console.error('joindre', e); flash('Le schéma n’a pas pu être envoyé : réessaie.'); }
+  finally{ btn.disabled = false; }
 };
 $('#shotDl').onclick = () => { const a = document.createElement('a'); a.href = shotURL; a.download = shotName; document.body.appendChild(a); a.click(); a.remove(); };
 $('#shotShare').onclick = async () => {
