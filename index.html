@@ -362,6 +362,7 @@ button{cursor:pointer}
 #foBar{right:56px;top:10px;display:flex;align-items:center;gap:6px;padding:5px 8px;flex-wrap:wrap;max-width:calc(100% - 70px);justify-content:flex-end}
 #foBar input{min-width:0;width:min(210px,40vw);padding:6px 8px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:13.5px;background:var(--surface);color:var(--fg)}
 #foBar .btn{padding:4px 10px}
+#foBar .fo-sep{width:1px;align-self:stretch;background:var(--line)}
 .ptxt{font-family:var(--font-mono);font-size:8.5px;fill:var(--ink-soft);pointer-events:none}
 .timer{font-family:var(--font-mono);font-size:10px;fill:var(--accent);font-weight:500;pointer-events:none}
 .ghostc{opacity:.45;pointer-events:none}
@@ -610,7 +611,7 @@ textarea#codeTxt{width:100%;box-sizing:border-box;min-height:180px;font-family:v
       </div>
       <div class="card hint" id="hint" hidden></div>
       <div class="card toast" id="toast" hidden></div>
-      <div class="card" id="foBar" hidden><b>Folios</b><button class="btn" id="foMinus" type="button" title="Retirer le dernier folio">−</button><span id="foN"></span><button class="btn" id="foPlus" type="button" title="Ajouter un folio">+</button><input id="foTitle" maxlength="70" placeholder="Titre du dessin" aria-label="Titre du dessin"><button class="btn ghost" id="foOff" type="button" title="Quitter les folios">Quitter</button></div>
+      <div class="card" id="foBar" hidden><b>Folios</b><button class="btn" id="foMinus" type="button" title="Retirer le dernier folio">−</button><span id="foN"></span><button class="btn" id="foPlus" type="button" title="Ajouter un folio">+</button><span class="fo-sep"></span>Col.<button class="btn" id="foCm" type="button" title="Retirer une colonne (sur tous les folios)">−</button><span id="foC"></span><button class="btn" id="foCp" type="button" title="Ajouter une colonne (sur tous les folios)">+</button>Lig.<button class="btn" id="foRm" type="button" title="Retirer une ligne (sur tous les folios)">−</button><span id="foR"></span><button class="btn" id="foRp" type="button" title="Ajouter une ligne (sur tous les folios)">+</button><input id="foTitle" maxlength="70" placeholder="Titre du dessin" aria-label="Titre du dessin"><button class="btn ghost" id="foOff" type="button" title="Quitter les folios">Quitter</button></div>
       <div class="card zoomer">
         <button id="zIn" title="Zoomer">+</button><button id="zOut" title="Dézoomer">−</button><button id="zFit" title="Tout afficher" style="font-size:14px">⤢</button>
       </div>
@@ -3068,7 +3069,7 @@ function depProbe(pin){
 const gB = $('#gB');
 /* ---------- folios : repères -2S3E (tiret, folio, classe, colonne, ligne du cartouche) ---------- */
 const FO = {CW:90, RH:100, COLS:17, ROWS:8, GAP:100, CART:70, BAND:26};
-FO.FW = FO.CW * FO.COLS; FO.FH = FO.RH * FO.ROWS;
+
 const FO_L = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 /* appareils qui reçoivent un repère calculé d'après leur position (les moteurs, fins de course, vérins… gardent le leur : d'autres éléments s'y réfèrent) */
 const FO_TYPES = new Set(['bobine','bobineTON','bobineTOF','telerupteur','minuterie','thermal3','bpNO','bpNF','interrupteur','au','vaetvient','permutateur','interBip','interDouble','vaetvient2','vaetvientBip','disj','disj2','disj3','diff','diff4','fusible','lampe','voyant','sonnerie','fdcNO','fdcNF','moteur','motor6','dahlander','moteurDC']);
@@ -3078,7 +3079,9 @@ const FO_PINTXT = {disj: [[7, -29, '1'], [7, 35, '2']], disj2: [[-13, -29, '1'],
 const foSensor = c => FDCT.has(c.type) || !!T[c.type].prox;
 function foIs(c){ if(!(FO_TYPES.has(c.type) || (T[c.type].prox && T[c.type].prefix))) return false; return !(foSensor(c) && S.comps.some(x => T[x.type].cyl)); }
 let lastActId = '', lastCoilId = '';
-const foPitch = () => FO.FW + FO.GAP;
+const foCols = () => (S.fo && S.fo.cols) || FO.COLS;
+const foFW = () => foCols() * FO.CW;
+const foPitch = () => foFW() + FO.GAP;
 const foRows = () => (S.fo && S.fo.rows) || FO.ROWS;
 const foH = () => foRows() * FO.RH;
 const foMaster = c => !!S.fo && foIs(c);
@@ -3089,7 +3092,7 @@ function foMasterOf(c){ const m = c.lk && byId(c.lk); return m && foLinkable(m) 
 function foAddr(c){
   const n = Math.max(1, (S.fo && S.fo.n) || 1);
   const f = Math.max(0, Math.min(n - 1, Math.floor((c.x + FO.GAP / 2) / foPitch())));
-  const col = Math.max(1, Math.min(FO.COLS, Math.floor((c.x - f * foPitch()) / FO.CW) + 1));
+  const col = Math.max(1, Math.min(foCols(), Math.floor((c.x - f * foPitch()) / FO.CW) + 1));
   const row = Math.max(0, Math.min(foRows() - 1, Math.floor(c.y / FO.RH)));
   return {f: f + 1, col, row: FO_L[row]};
 }
@@ -3151,12 +3154,12 @@ function foBG(){
   if(!S.fo) return '';
   const n = Math.max(1, S.fo.n || 1), nm = EDITION === 'eleve' ? studentName() : '', ds = new Date().toLocaleDateString('fr-BE');
   const title = S.fo.title || (consigne && consigne.title) || '';
-  const B = FO.BAND, H = foH(), W = FO.FW, CH = FO.CART;
+  const B = FO.BAND, H = foH(), W = foFW(), CH = FO.CART;
   let o = '<g class="fo-g">';
   for(let i = 0; i < n; i++){
     const x0 = i * foPitch(), xs = x0 - B, cw = W + B;
     o += `<rect class="fo-frame" x="${xs}" y="${-B}" width="${cw}" height="${H + B + CH}"/><rect class="fo-cell" x="${x0}" y="0" width="${W}" height="${H}"/>`;
-    for(let j = 0; j < FO.COLS; j++){
+    for(let j = 0; j < foCols(); j++){
       const cx = x0 + j * FO.CW;
       if(j) o += `<line class="fo-cell" x1="${cx}" y1="${-B}" x2="${cx}" y2="0"/><line class="fo-line" x1="${cx}" y1="0" x2="${cx}" y2="${H}"/>`;
       o += `<text class="fo-tick" x="${cx + FO.CW / 2}" y="${-B / 2 + 5}">${j + 1}</text>`;
@@ -3204,6 +3207,7 @@ function renderFoBar(){
   $('#btnFolio').setAttribute('aria-pressed', S.fo ? 'true' : 'false');
   if(!S.fo) return;
   const n = S.fo.n || 1; $('#foN').textContent = n + (n > 1 ? ' folios' : ' folio');
+  $('#foC').textContent = foCols(); $('#foR').textContent = foRows();
   const t = $('#foTitle'); if(document.activeElement !== t) t.value = S.fo.title || '';
 }
 /* folios disponibles : page libre, ou défi de câblage dont la solution est connue (la vérification compare alors la structure et les liens, pas les noms) */
@@ -3269,6 +3273,24 @@ $('#foMinus').onclick = () => {
   if(S.comps.some(c => c.x >= last)){ flash('Le dernier folio contient encore des éléments : déplace-les ou supprime-les d’abord.'); return; }
   snap(); S.fo.n--; changed(); fit();
 };
+/* colonnes et lignes : valables pour tous les folios du dessin, pour que les cartouches restent identiques */
+function foResize(dc, dr){
+  if(!S.fo) return;
+  const oc = foCols(), or = foRows(), nc = oc + dc, nr = or + dr;
+  if(nc < 6 || nc > 24 || nr < 4 || nr > 20) return;
+  const n = S.fo.n || 1, op = foPitch(), np = nc * FO.CW + FO.GAP;
+  if(dc < 0 && S.comps.some(c => { const f = Math.max(0, Math.min(n - 1, Math.floor((c.x + FO.GAP / 2) / op))); return c.x - f * op + 40 > nc * FO.CW; })){ flash('Des éléments occupent la dernière colonne : déplace-les d’abord.'); return; }
+  if(dr < 0 && S.comps.some(c => c.y + 60 > nr * FO.RH)){ flash('Des éléments occupent la dernière ligne : déplace-les d’abord.'); return; }
+  snap();
+  if(dc){
+    const mv = x => { const f = Math.max(0, Math.min(n - 1, Math.floor((x + FO.GAP / 2) / op))); return x + f * (np - op); };
+    S.comps.forEach(c => { c.x = mv(c.x); (c.pr || []).forEach(p => { if(p && p.x != null) p.x = mv(p.x); }); });
+    S.wires.forEach(w => (w.pts || []).forEach(p => { p.x = mv(p.x); }));
+  }
+  S.fo.cols = nc; S.fo.rows = nr; changed(); fit();
+}
+$('#foCp').onclick = () => foResize(1, 0); $('#foCm').onclick = () => foResize(-1, 0);
+$('#foRp').onclick = () => foResize(0, 1); $('#foRm').onclick = () => foResize(0, -1);
 $('#foOff').onclick = () => $('#btnFolio').onclick();
 $('#foTitle').oninput = e => { if(S.fo){ S.fo.title = e.target.value; save(); gB.innerHTML = (S.sv ? svBG() : planBG()) + foBG(); } };
 
