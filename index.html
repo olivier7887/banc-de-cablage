@@ -345,6 +345,21 @@ button{cursor:pointer}
 .bad{fill:none;stroke:var(--danger);stroke-width:3}
 .lbl{font-family:var(--font-display);font-weight:700;font-size:13px;fill:var(--ink);text-anchor:middle;pointer-events:none}
 .lbl.orphan{fill:var(--danger)}
+.lbl.fo{text-anchor:end}
+.lbl.unl{fill:#d97a00}
+.xref{font-family:var(--font-mono);font-size:9px;fill:var(--ink-soft);pointer-events:none}
+.sym .relbox{fill:rgba(37,99,235,.10);stroke:#2563eb;stroke-width:2.2;pointer-events:none}
+.sym .unlbox{fill:rgba(242,163,58,.12);stroke:#f2a33a;stroke-width:2.2;stroke-dasharray:6 4;pointer-events:none}
+.fo-g{pointer-events:none}
+.fo-frame{fill:none;stroke:var(--ink);stroke-width:2}
+.fo-line{stroke:var(--line);stroke-width:.8;stroke-dasharray:4 6;opacity:.75}
+.fo-tick{font-family:var(--font-display);font-weight:700;font-size:13px;fill:var(--muted);text-anchor:middle}
+.fo-cell{fill:none;stroke:var(--ink);stroke-width:1.3}
+.fo-k{font-family:var(--font-display);font-size:10px;fill:var(--muted);letter-spacing:.08em;text-transform:uppercase}
+.fo-t{font-family:var(--font-display);font-size:16px;font-weight:600;fill:var(--ink)}
+#foBar{left:10px;top:10px;display:flex;align-items:center;gap:6px;padding:5px 8px;flex-wrap:wrap;max-width:calc(100% - 70px)}
+#foBar input{min-width:0;width:min(280px,46vw);padding:6px 8px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:13.5px;background:var(--surface);color:var(--fg)}
+#foBar .btn{padding:4px 10px}
 .ptxt{font-family:var(--font-mono);font-size:8.5px;fill:var(--ink-soft);pointer-events:none}
 .timer{font-family:var(--font-mono);font-size:10px;fill:var(--accent);font-weight:500;pointer-events:none}
 .ghostc{opacity:.45;pointer-events:none}
@@ -521,7 +536,7 @@ button{cursor:pointer}
 .filc span{font-size:14px;color:var(--ink-soft);line-height:1.4}
 .filc svg{width:56px;height:56px;stroke:var(--accent);fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 #btnFil b{font-weight:700}
-#btnLibre[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+#btnLibre[aria-pressed="true"],#btnFolio[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
 .ex{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:6px;background:var(--paper);color:var(--ink)}
 .ex b{font-family:var(--font-display);font-size:18px;font-weight:700}
 .ex p{margin:0;font-size:14px;color:var(--ink-soft)}
@@ -559,6 +574,7 @@ textarea#codeTxt{width:100%;box-sizing:border-box;min-height:180px;font-family:v
       <button class="btn" id="btnPalette">+ Composants</button>
       <button class="btn" id="btnFil" title="Changer de filière">Filière : <b id="filLbl"></b></button>
       <button class="btn" id="btnLibre" aria-pressed="false" title="Mode libre : page vierge avec tous les composants, toutes filières">Mode libre</button>
+      <button class="btn" id="btnFolio" aria-pressed="false" title="Folios : dessin sur cartouche, repères -2S3E automatiques (folio, classe, colonne, ligne)">Folios</button>
       <button class="btn" id="btnEx">Exemples &amp; défis</button>
       <button class="btn icon" id="btnUndo" title="Annuler (Ctrl+Z)">↶<span class="lab">Annuler</span></button>
       <button class="btn icon" id="btnClear" title="Vider le schéma">✕<span class="lab">Vider</span></button>
@@ -592,6 +608,7 @@ textarea#codeTxt{width:100%;box-sizing:border-box;min-height:180px;font-family:v
       </div>
       <div class="card hint" id="hint" hidden></div>
       <div class="card toast" id="toast" hidden></div>
+      <div class="card" id="foBar" hidden><b>Folios</b><button class="btn" id="foMinus" type="button" title="Retirer le dernier folio">−</button><span id="foN"></span><button class="btn" id="foPlus" type="button" title="Ajouter un folio">+</button><input id="foTitle" maxlength="70" placeholder="Titre du dessin" aria-label="Titre du dessin"><button class="btn ghost" id="foOff" type="button" title="Quitter les folios">Quitter</button></div>
       <div class="card zoomer">
         <button id="zIn" title="Zoomer">+</button><button id="zOut" title="Dézoomer">−</button><button id="zFit" title="Tout afficher" style="font-size:14px">⤢</button>
       </div>
@@ -2428,6 +2445,8 @@ function compSVG(c, extraCls){
   return `<g class="sym${isSel ? ' sel' : ''}${actCls}${extraCls || ''}" data-c="${c.id}" transform="translate(${c.x} ${c.y}) rotate(${(c.rot || 0) * 90})">` +
     `<rect class="hit" x="${bx}" y="${by}" width="${bw}" height="${bh}"/>` +
     (isSel ? `<rect class="selbox" x="${bx - 4}" y="${by - 4}" width="${bw + 8}" height="${bh + 8}" rx="6"/>` : '') +
+    (foRel(c) ? `<rect class="relbox" x="${bx - 6}" y="${by - 6}" width="${bw + 12}" height="${bh + 12}" rx="8"/>` : '') +
+    (foUnl(c) ? `<rect class="unlbox" x="${bx - 6}" y="${by - 6}" width="${bw + 12}" height="${bh + 12}" rx="8"/>` : '') +
     (badComps.has(c.id) ? `<rect class="badbox" x="${bx - 6}" y="${by - 6}" width="${bw + 12}" height="${bh + 12}" rx="8"/>` : '') +
     t.draw(c, r, act, timed) + `</g>`;
 }
@@ -2437,11 +2456,17 @@ function textSVG(c){
   const up = (lx, ly) => { const [x, y] = rot(lx, ly, c.rot || 0); return [c.x + x, c.y + y]; };
   if(!t.noLabel && c.label !== undefined && !(t.valve && (t.valve.a === 'sol' || t.valve.a === 'roller'))){
     const [lx, ly] = t.labelAt || [-40, 0];
-    const [x, y] = up(lx, ly);
-    const orphan = t.contact && (!c.label || !actMapBuild().m[c.label]);
-    s += `<text class="lbl${orphan ? ' orphan' : ''}" x="${x}" y="${y + 4}">${esc(c.label || '?')}</text>`;
+    const fo = !!S.fo && (foMaster(c) || !!t.contact);
+    const [x, y] = up(fo ? lx - 6 : lx, ly);
+    const orphan = t.contact && (S.fo ? !foMasterOf(c) : (!c.label || !actMapBuild().m[c.label]));
+    s += `<text class="lbl${fo ? ' fo' : ''}${orphan ? (S.fo ? ' unl' : ' orphan') : ''}" x="${x}" y="${y + 4}">${esc(c.label || '?')}</text>`;
   }
   (t.ptxt || []).forEach(([lx, ly, tx]) => { const [x, y] = up(lx, ly); s += `<text class="ptxt" x="${x - 3}" y="${y}">${tx}</text>`; });
+  if(S.fo){
+    const tm = foTerms(c);
+    if(tm) [[7, -29, tm[0]], [7, 35, tm[1]]].forEach(([lx, ly, tx]) => { const [x, y] = up(lx, ly); s += `<text class="ptxt" x="${x - 3}" y="${y}">${tx}</text>`; });
+    foXref(c).forEach((tx, i) => { const [x, y] = up(34, -18 + i * 11); s += `<text class="xref" x="${x}" y="${y}">${esc(tx)}</text>`; });
+  }
   if(mode === 'sim' && t.coil){ const rem = remaining(c, r); if(rem != null){ const [x, y] = up(30, 4); s += `<text class="timer" x="${x - 6}" y="${y}">${rem.toFixed(1)} s</text>`; } }
   if(mode === 'sim' && t.multi && r.mode){ const [mx, my] = t.modeAt || [0, 68]; const [x, y] = up(mx, my); s += `<text class="timer" style="text-anchor:${t.modeAt ? 'start' : 'middle'}" x="${x}" y="${y}">${{Y:'Étoile', 'Δ':'Triangle', PV:'Petite vitesse', GV:'Grande vitesse'}[r.mode]}</text>`; }
   if((t.coil || t.load) && c.u && c.u !== 230){ const [x, y] = up(t.coil ? 18 : 16, -22); s += `<text class="ptxt" x="${x}" y="${y}">${c.u} V</text>`; }
@@ -3037,13 +3062,150 @@ function depProbe(pin){
 }
 
 const gB = $('#gB');
+/* ---------- folios : repères -2S3E (tiret, folio, classe, colonne, ligne du cartouche) ---------- */
+const FO = {CW:120, RH:100, COLS:10, ROWS:7, GAP:100, CART:76};
+FO.FW = FO.CW * FO.COLS; FO.FH = FO.RH * FO.ROWS;
+const FO_L = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+/* appareils qui reçoivent un repère calculé d'après leur position (les moteurs, fins de course, vérins… gardent le leur : d'autres éléments s'y réfèrent) */
+const FO_TYPES = new Set(['bobine','bobineTON','bobineTOF','telerupteur','minuterie','thermal3','bpNO','bpNF','interrupteur','au','vaetvient','permutateur','interBip','interDouble','vaetvient2','vaetvientBip','disj','disj2','disj3','diff','diff4','fusible','lampe','voyant','sonnerie']);
+let lastActId = '', lastCoilId = '';
+const foPitch = () => FO.FW + FO.GAP;
+const foMaster = c => !!S.fo && FO_TYPES.has(c.type);
+const foLinkable = c => foMaster(c) && ((T[c.type].coil && !T[c.type].mn) || ACT_MANUAL.has(c.type));
+const foOwn = c => (c.type === 'bpNO' || c.type === 'interrupteur') ? 'no' : (c.type === 'bpNF' || c.type === 'au') ? 'nf' : null;
+const foCls = c => c.cls || T[c.type].prefix;
+function foMasterOf(c){ const m = c.lk && byId(c.lk); return m && foLinkable(m) ? m : null; }
+function foAddr(c){
+  const n = Math.max(1, (S.fo && S.fo.n) || 1);
+  const f = Math.max(0, Math.min(n - 1, Math.floor((c.x + FO.GAP / 2) / foPitch())));
+  const col = Math.max(1, Math.min(FO.COLS, Math.floor((c.x - f * foPitch()) / FO.CW) + 1));
+  const row = Math.max(0, Math.min(FO.ROWS - 1, Math.floor(c.y / FO.RH)));
+  return {f: f + 1, col, row: FO_L[row]};
+}
+/* rang d'un contact parmi ceux du même organe (le contact propre d'un bouton compte pour le premier) */
+function foRank(c){
+  const m = foMasterOf(c); if(!m) return 0;
+  let r = foOwn(m) ? 1 : 0;
+  for(const x of S.comps){ if(T[x.type].contact && x.type !== 'poles3' && x.lk === c.lk){ r++; if(x === c) return r; } }
+  return 0;
+}
+function foTerms(c){
+  if(!S.fo) return null;
+  if(T[c.type].contact){ if(c.type === 'poles3') return null; const k = foRank(c); if(!k) return null; return c.type === 'contactNF' ? [k + '1', k + '2'] : [k + '3', k + '4']; }
+  const o = foMaster(c) && foOwn(c); return o ? (o === 'nf' ? ['11', '12'] : ['13', '14']) : null;
+}
+function foXref(c){
+  if(!S.fo || !foLinkable(c)) return [];
+  const out = [];
+  S.comps.forEach(x => { if(!T[x.type].contact || x.lk !== c.id) return; const a = foAddr(x), tm = foTerms(x); out.push((x.type === 'poles3' ? 'puiss.' : tm ? tm[0] + '-' + tm[1] : '?') + '  ' + a.f + '/' + a.col + a.row); });
+  return out.slice(0, 8);
+}
+function foRel(c){
+  if(!S.fo || !sel || sel.k !== 'c' || sel.id === c.id) return false;
+  const s0 = byId(sel.id); if(!s0) return false;
+  const ms = T[s0.type].contact ? foMasterOf(s0) : (foLinkable(s0) ? s0 : null), mc = T[c.type].contact ? foMasterOf(c) : (foLinkable(c) ? c : null);
+  return !!ms && ms === mc;
+}
+const foUnl = c => !!S.fo && T[c.type].contact && !foMasterOf(c);
+/* recalcule tous les repères d'après la position : appareils d'abord, puis contacts (ils reprennent le repère de leur organe) */
+function folioSync(){
+  if(!S.fo) return;
+  const used = new Set(), ren = {};
+  for(const c of S.comps){
+    if(!foMaster(c)) continue;
+    const a = foAddr(c); let lab = '-' + a.f + foCls(c) + a.col + a.row;
+    while(used.has(lab)) lab += "'";
+    used.add(lab);
+    if(c.label !== lab){ if(c.label) ren[c.label] = lab; c.label = lab; }
+  }
+  for(const c of S.comps){
+    const t = T[c.type];
+    if(t.contact){ const m = foMasterOf(c); const l = m ? m.label : ''; if(c.label !== l) c.label = l; }
+    else if(c.type === 'bobineMN' && ren[c.label]) c.label = ren[c.label];
+  }
+}
+function foBG(){
+  if(!S.fo) return '';
+  const n = Math.max(1, S.fo.n || 1), nm = EDITION === 'eleve' ? studentName() : '', ds = new Date().toLocaleDateString('fr-BE');
+  const title = S.fo.title || (consigne && consigne.title) || '';
+  let o = '<g class="fo-g">';
+  for(let i = 0; i < n; i++){
+    const x0 = i * foPitch();
+    o += `<rect class="fo-frame" x="${x0}" y="0" width="${FO.FW}" height="${FO.FH}"/>`;
+    for(let j = 1; j < FO.COLS; j++) o += `<line class="fo-line" x1="${x0 + j * FO.CW}" y1="0" x2="${x0 + j * FO.CW}" y2="${FO.FH}"/>`;
+    for(let j = 1; j < FO.ROWS; j++) o += `<line class="fo-line" x1="${x0}" y1="${j * FO.RH}" x2="${x0 + FO.FW}" y2="${j * FO.RH}"/>`;
+    for(let j = 0; j < FO.COLS; j++) o += `<text class="fo-tick" x="${x0 + j * FO.CW + FO.CW / 2}" y="-8">${j + 1}</text>`;
+    for(let j = 0; j < FO.ROWS; j++) o += `<text class="fo-tick" x="${x0 - 14}" y="${j * FO.RH + FO.RH / 2 + 5}">${FO_L[j]}</text>`;
+    const y0 = FO.FH + 14, h = FO.CART, w = FO.FW;
+    o += `<rect class="fo-cell" x="${x0}" y="${y0}" width="${w}" height="${h}"/>`;
+    [[0, 'Titre', title], [0.46, 'Nom', nm], [0.74, 'Date', ds], [0.9, 'Folio', (i + 1) + ' / ' + n]].forEach(([a, k, v], ci) => {
+      const cx = x0 + a * w;
+      if(ci) o += `<line class="fo-cell" x1="${cx}" y1="${y0}" x2="${cx}" y2="${y0 + h}"/>`;
+      o += `<text class="fo-k" x="${cx + 10}" y="${y0 + 18}">${k}</text><text class="fo-t" x="${cx + 10}" y="${y0 + 52}">${esc(v)}</text>`;
+    });
+  }
+  return o + '</g>';
+}
+function foPropsMaster(c){
+  const a = foAddr(c), t = T[c.type];
+  let h = `<label>Repère (automatique)<input id="pLabel" value="${esc(c.label || '')}" disabled></label>`;
+  h += `<p class="help">Folio ${a.f} · colonne ${a.col} · ligne ${a.row}. Le repère change quand tu déplaces l’appareil.</p>`;
+  if(t.coil && !t.mn) h += `<label>Classe<select id="pCls">${[['K', 'K : relais'], ['KA', 'KA : contacteur auxiliaire'], ['KM', 'KM : contacteur moteur']].map(([v, n]) => `<option value="${v}"${foCls(c) === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`;
+  if(foLinkable(c)){
+    const x = foXref(c);
+    h += x.length ? `<p class="help">Contacts liés : ${esc(x.join(' ; '))}.</p>` : '<p class="help">Aucun contact lié pour l’instant.</p>';
+  }
+  return h;
+}
+function foPropsContact(c){
+  const m = foMasterOf(c), L = S.comps.filter(foLinkable), tm = foTerms(c);
+  let h = `<label>Contact lié à (bobine, bouton…)<select id="pLk"><option value="">— non lié —</option>${L.map(x => `<option value="${x.id}"${c.lk === x.id ? ' selected' : ''}>${esc(x.label)} · ${esc(T[x.type].name)}</option>`).join('')}</select></label>`;
+  h += m ? `<p class="help">Il porte le repère de son organe : <b>${esc(m.label)}</b>${tm ? ' · bornes ' + tm[0] + '/' + tm[1] : ''}. Déplace le contact où tu veux sur le folio : son repère ne change pas, son emplacement s’affiche sous l’organe.</p>`
+    : '<p class="help">Ce contact n’est lié à aucun organe : il reste orange. Choisis la bobine ou le bouton qui le commande ; tu peux revenir ici plus tard si l’organe n’est pas encore posé.</p>';
+  if(m && c.type !== 'poles3' && TIMED.has(m.type)) h += `<label style="display:flex;gap:8px;align-items:center;color:var(--fg)"><input id="pInst" type="checkbox"${c.inst ? ' checked' : ''}> Contact instantané (non temporisé)</label>`;
+  return h;
+}
+function renderFoBar(){
+  const b = $('#foBar'); b.hidden = !S.fo;
+  $('#btnFolio').setAttribute('aria-pressed', S.fo ? 'true' : 'false');
+  if(!S.fo) return;
+  const n = S.fo.n || 1; $('#foN').textContent = n + (n > 1 ? ' folios' : ' folio');
+  const t = $('#foTitle'); if(document.activeElement !== t) t.value = S.fo.title || '';
+}
+$('#btnFolio').onclick = () => {
+  if(S.fo){ snap(); S.fo = undefined; sel = null; changed(); return; }
+  if(consigne || S.sv || S.plan || S.dep || S.comps.some(c => c.type === 'pupitre')){ flash('Les folios s’utilisent en mode libre : ouvre d’abord « Mode libre ».'); return; }
+  if(mode === 'sim') setMode('edit');
+  snap();
+  const am = actMapBuild().m;
+  S.fo = {n: 1, title: ''};
+  S.comps.forEach(c => { if(T[c.type].contact && !c.lk){ const m = am[c.label]; if(m && FO_TYPES.has(m.type)) c.lk = m.id; } });
+  if(S.comps.length){
+    const mx = Math.min(...S.comps.map(c => c.x)), my = Math.min(...S.comps.map(c => c.y));
+    const dx = snapV(FO.CW - mx), dy = snapV(FO.RH - my);
+    if(dx || dy){ S.comps.forEach(c => { c.x += dx; c.y += dy; (c.pr || []).forEach(p => { if(p && p.x != null){ p.x += dx; p.y += dy; } }); }); S.wires.forEach(w => (w.pts || []).forEach(p => { p.x += dx; p.y += dy; })); }
+    S.fo.n = Math.max(1, Math.min(12, Math.floor((Math.max(...S.comps.map(c => c.x)) + FO.GAP / 2) / foPitch()) + 1));
+  }
+  changed(); fit();
+};
+$('#foPlus').onclick = () => { if(!S.fo) return; snap(); S.fo.n = Math.min(12, (S.fo.n || 1) + 1); changed(); fit(); };
+$('#foMinus').onclick = () => {
+  if(!S.fo || (S.fo.n || 1) <= 1) return;
+  const last = (S.fo.n - 1) * foPitch() - FO.GAP / 2;
+  if(S.comps.some(c => c.x >= last)){ flash('Le dernier folio contient encore des éléments : déplace-les ou supprime-les d’abord.'); return; }
+  snap(); S.fo.n--; changed(); fit();
+};
+$('#foOff').onclick = () => $('#btnFolio').onclick();
+$('#foTitle').oninput = e => { if(S.fo){ S.fo.title = e.target.value; save(); gB.innerHTML = (S.sv ? svBG() : planBG()) + foBG(); } };
+
 function render(){
+  folioSync();
   applyView();
   if(document.body.classList.contains('svmode') !== !!S.sv){ document.body.classList.toggle('svmode', !!S.sv); requestAnimationFrame(() => fit()); }
   const svf = !!(S.sv && S.svFree), pk = S.plan ? 'plan' : svf ? 'svfree' : 'std';
   if(document.body.classList.contains('svfree') !== svf) document.body.classList.toggle('svfree', svf);
   if(palette.dataset.k !== pk){ palette.dataset.k = pk; palette.innerHTML = paletteHTML(); placing = null; }
-  gB.innerHTML = S.sv ? svBG() : planBG();
+  gB.innerHTML = (S.sv ? svBG() : planBG()) + foBG();
   // wires
   let w = '';
   const ends = new Map();
@@ -3092,7 +3254,7 @@ function render(){
   badPins.forEach(k => { const [cid, pi] = k.split(':'); const c = byId(cid); if(c){ const {x, y} = pinPos(c, +pi); p += `<circle class="bad" cx="${x}" cy="${y}" r="9"/>`; } });
   gP.innerHTML = p;
   gT.innerHTML = S.comps.map(textSVG).join('');
-  renderOverlay(); renderPanels();
+  renderOverlay(); renderPanels(); renderFoBar();
 }
 function renderOverlay(){
   let o = '';
@@ -3150,13 +3312,15 @@ function propsHTML(c){
   const tn = c.wago ? 'Connecteur (type Wago)' : t.name;
   let h = `<div class="t"><b>${esc(c.label || tn)}</b><span>${esc(c.wago ? 'reçoit plusieurs conducteurs' : tn)}</span></div>`;
   if(!t.noLabel){
-    if(t.contact){
+    if(S.fo && t.contact) h += foPropsContact(c);
+    else if(t.contact){
       const labs = Object.keys(actMapBuild().m).sort();
       h += `<label>Repère de l'organe qui commande ce contact<input id="pLabel" list="pList" value="${esc(c.label || '')}" autocomplete="off"></label><datalist id="pList">${labs.map(l => `<option value="${esc(l)}">`).join('')}</datalist>`;
       const ref = actMapBuild().m[c.label];
       if(c.type !== 'poles3' && ref && TIMED.has(ref.type)) h += `<label style="display:flex;gap:8px;align-items:center;color:var(--fg)"><input id="pInst" type="checkbox"${c.inst ? ' checked' : ''}> Contact instantané (non temporisé)</label>`;
       h += `<p class="help">${c.type === 'contactNF' ? 'Fermé au repos, il s’ouvre quand l’organe est actionné.' : 'Ouvert au repos, il se ferme quand l’organe est actionné.'} Organes présents : ${labs.length ? esc(labs.join(', ')) : 'aucun'}.</p>`;
-    } else h += `<label>Repère<input id="pLabel" value="${esc(c.label || '')}" autocomplete="off"></label>`;
+    } else if(S.fo && foMaster(c)) h += foPropsMaster(c);
+    else h += `<label>Repère<input id="pLabel" value="${esc(c.label || '')}" autocomplete="off"></label>`;
   }
   if((T[c.type].coil || T[c.type].load) && !T[c.type].mn) h += `<label>Tension nominale<select id="pU"><option value="230"${(c.u || 230) === 230 ? ' selected' : ''}>230 V</option><option value="24"${c.u === 24 ? ' selected' : ''}>24 V</option><option value="12"${c.u === 12 ? ' selected' : ''}>12 V</option></select></label>`;
   if(c.type === 'transfo') h += `<label>Tension primaire<select id="pUp"><option value="230"${(c.up || 230) === 230 ? ' selected' : ''}>230 V (phase - neutre)</option><option value="400"${c.up === 400 ? ' selected' : ''}>400 V (entre deux phases)</option></select></label>
@@ -3230,6 +3394,8 @@ function wireHTML(wr){ return `<div class="t"><b>${S.plan ? 'Conducteur' : 'Fil'
   `<div class="row"><button class="btn" id="pDel">Supprimer ${S.plan ? 'le conducteur' : 'le fil'}</button></div>`; }
 function bindProps(c, wr){
   const L = $('#pLabel'); if(L) L.onchange = () => { snap(); c.label = L.value.trim().toUpperCase(); rememberLabel(c); changed(); };
+  const LK = $('#pLk'); if(LK) LK.onchange = () => { snap(); if(LK.value) c.lk = LK.value; else delete c.lk; changed(); };
+  const CL = $('#pCls'); if(CL) CL.onchange = () => { snap(); if(CL.value === T[c.type].prefix) delete c.cls; else c.cls = CL.value; changed(); };
   const D = $('#pDelay'); if(D) D.onchange = () => { snap(); c.delay = Math.max(0.5, Number(D.value) || T[c.type].delay); changed(); };
   const I = $('#pInst'); if(I) I.onchange = () => { snap(); c.inst = I.checked; changed(); };
   [['pL2','label2'],['pS0','s0'],['pS1','s1']].forEach(([id, f]) => { const e = $('#' + id); if(e) e.onchange = () => { snap(); c[f] = e.value.trim().toUpperCase(); changed(); }; });
@@ -3298,6 +3464,10 @@ function newComp(type, x, y, props){
   if(t.delay) c.delay = t.delay;
   if(t.color) c.color = t.color;
   Object.assign(c, props || {});
+  if(S.fo){
+    if((t.coil && !t.mn) || type === 'thermal3'){ lastActId = c.id; if(type === 'bobine') lastCoilId = c.id; }
+    else if(t.contact){ const id = type === 'poles3' ? (lastCoilId || lastActId) : lastActId; if(id && byId(id)) c.lk = id; }
+  }
   return c;
 }
 function rotateSel(){ if(S.sv) return; const c = sel && sel.k === 'c' && byId(sel.id); if(!c || isMM(c)) return; snap(); c.rot = ((c.rot || 0) + 1) % 4; changed(); }
@@ -3868,6 +4038,7 @@ function fit(){
   S.wires.forEach(w => w.pts.forEach(p => { x0 = Math.min(x0, p.x - 20); x1 = Math.max(x1, p.x + 20); y0 = Math.min(y0, p.y - 20); y1 = Math.max(y1, p.y + 20); }));
   if(S.sv){ x0 = Math.min(x0, -80); x1 = Math.max(x1, 1740); y0 = Math.min(y0, -300); y1 = Math.max(y1, 1100); }
   if(S.plan) S.plan.boxes.forEach(b => { x0 = Math.min(x0, b.l - 10); x1 = Math.max(x1, b.r + 10); y0 = Math.min(y0, b.t - 10); y1 = Math.max(y1, b.b + 10); });
+  if(S.fo){ x0 = Math.min(x0, -40); x1 = Math.max(x1, (S.fo.n || 1) * foPitch() - FO.GAP + 20); y0 = Math.min(y0, -30); y1 = Math.max(y1, FO.FH + FO.CART + 30); }
   const {w, h} = vbSize();
   const top = consigne && !consEl.hidden ? Math.min(consEl.offsetHeight + 16, h * 0.45) : 0;
   const s = clampS(Math.min(w / (x1 - x0 + 40), (h - top) / (y1 - y0 + 40), 1.4));
@@ -4638,7 +4809,7 @@ exBody.addEventListener('click', e => {
 
 /* ---------- persistence & sharing ---------- */
 const STORE = 'banc-cablage-v1';
-const APP_VERSION = '9.26';
+const APP_VERSION = '9.27';
 function save(){ wsSet(STORE, JSON.stringify({S, consigne, v: APP_VERSION})); }
 function restore(){ try{ const d = JSON.parse(wsGet(STORE) || 'null'); if(d && d.S && Array.isArray(d.S.comps) && d.S.comps.length){ S = d.S; consigne = d.consigne || null;
       if(consigne && consigne.kind === 'ex' && EDITION !== 'prof'){ S = {comps:[], wires:[], next:d.S.next || 1}; consigne = null; return false; }
@@ -4674,11 +4845,13 @@ $('#btnClear').onclick = () => {
   clearArmed = 0; b.classList.remove('primary'); const l = b.querySelector('.lab'); if(l) l.textContent = 'Vider';
   if(S.plan){ snap(); S.wires = []; S.comps = S.comps.filter(c => !c.wago); sel = null; BADW.clear(); changed(); return; }
   if(S.sv){ snap(); S.wires = S.wires.filter(w => w.fix); if(S.svFree){ const keep = new Set(S.comps.filter(c => !c.mob).map(c => c.id)); S.comps = S.comps.filter(c => keep.has(c.id)); } sel = null; if(consigne) consigne.feedback = null; changed(); return; }
-  snap(); S = {comps:[], wires:[], next:S.next}; consigne = null; sel = null; changed();
+  const fo0 = S.fo ? {n: 1, title: S.fo.title || ''} : undefined;
+  snap(); S = {comps:[], wires:[], next:S.next}; if(fo0) S.fo = fo0; consigne = null; sel = null; changed();
 };
 $('#btnEx').onclick = () => { renderExList(); $('#mEx').hidden = false; };
 $('#btnHelp').onclick = () => { $('#mHelp').hidden = false; };
 const HIST = [
+  {v:'9.27', d:'28 novembre 2026', t:'Folios et repères automatiques', l:['Nouveau bouton « Folios » : le dessin se fait sur des folios avec cartouche (titre, nom de l’élève, date, numéro de folio), colonnes et lignes comme dans QElectroTech.', 'Le repère des appareils se calcule d’après leur position : tiret, folio, classe, colonne, ligne (par exemple -2KM3E). Il change quand on déplace l’appareil.', 'Un contact est lié à son organe (bobine, bouton…) et reprend son repère ; ses bornes se numérotent 13/14, 11/12, 23/24… ; son emplacement s’affiche sous l’organe.', 'Un contact non lié reste orange ; en sélectionnant un élément, tous ceux qui lui sont liés s’éclairent en bleu.']},
   {v:'9.26', d:'26 novembre 2026', t:'Schéma dans le rapport de TP', l:['Ouvert depuis un rapport de TP de la Plateforme technique, la capture propose « Joindre au rapport de TP » : le schéma s’ajoute aux annexes du rapport de l’élève.']},
   {v:'9.25', d:'23 novembre 2026', t:'Dans la Plateforme technique', l:['Le Banc peut s’ouvrir à l’intérieur de la plateforme de l’école, sans nouvel onglet ni nouvelle connexion.', 'Un chapitre de la plateforme peut ouvrir directement un défi précis ; quand l’élève le réussit, il est coché dans son cours.']},
   {v:'9.24', d:'19 novembre 2026', t:'Gestion des comptes plus claire', l:['Pendant un enregistrement (retirer un accès, autoriser, changer une classe…), la liste indique « Enregistrement en cours… » et ne réagit plus aux clics, puis confirme ce qui a été fait.']},
@@ -4974,7 +5147,7 @@ async function makeShot(){
       else info.push({t: `Recherche en cours · étape ${d.step} sur 4`, f: `600 17px ${col.body}`, c: col.muted, sp: 4});
       if(depCur()) info.push({t: 'Code de la panne : ' + depCur(), f: `600 16px ${col.mono}`, c: col.ink, sp: 4});
     }
-  } else info.push({t: 'Schéma libre', f: `700 30px ${col.disp}`, c: col.ink, sp: 6});
+  } else info.push({t: (S.fo && S.fo.title) || 'Schéma libre', f: `700 30px ${col.disp}`, c: col.ink, sp: 6});
   info.push({t: `Mode : ${mode === 'sim' ? 'Simulation' : 'Montage'}`, f: `500 16px ${col.body}`, c: col.muted, sp: 0});
   const symP = parts.find(p => p.kind === 'sym');
   const lay = info.map(l => { ctx.font = l.f; const lh = parseInt(l.f.split(' ')[1]) * 1.35; const lines = shotWrap(ctx, l.t, W - 80); return {...l, lines, lh, h: lines.length * lh + l.sp + (l.sym && symP ? symP.h + 10 : 0)}; });
