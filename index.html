@@ -3073,7 +3073,7 @@ const FO = {PL:1900, PS:1344, COLS:17, ROWS:8, GAP:100, CART:70, BAND:26};
 
 const FO_L = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 /* appareils qui reçoivent un repère calculé d'après leur position (les moteurs, fins de course, vérins… gardent le leur : d'autres éléments s'y réfèrent) */
-const FO_TYPES = new Set(['bobine','bobineTON','bobineTOF','telerupteur','minuterie','thermal3','bpNO','bpNF','interrupteur','au','vaetvient','permutateur','interBip','interDouble','vaetvient2','vaetvientBip','disj','disj2','disj3','diff','diff4','fusible','lampe','voyant','sonnerie','fdcNO','fdcNF','moteur','motor6','dahlander','moteurDC']);
+const FO_TYPES = new Set(['bobine','bobineTON','bobineTOF','telerupteur','minuterie','thermal3','bpNO','bpNF','interrupteur','au','vaetvient','permutateur','interBip','interDouble','vaetvient2','vaetvientBip','disj','disj2','disj3','diff','diff4','fusible','lampe','voyant','sonnerie','fdcNO','fdcNF','moteur','motor6','dahlander','moteurDC','transfo','transfo3','alim24','pont']);
 const FDCT = new Set(['fdcNO', 'fdcNF']);
 const FO_PINTXT = {disj: [[7, -29, '1'], [7, 35, '2']], disj2: [[-13, -29, '1'], [-13, 35, '2'], [27, -29, '3'], [27, 35, '4']]};
 /* fins de course et capteurs : leur nom sert aussi aux vérins (A0, A1) ; s'il y a un vérin sur la page, ils gardent leur nom */
