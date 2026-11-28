@@ -1773,7 +1773,7 @@ function actMapBuild(){
   const m = {}, dup = new Set();
   for(const c of S.comps){
     const t = T[c.type];
-    if(!(t.coil || ACT_MANUAL.has(c.type)) || !c.label || t.mn) continue;
+    if(!(t.coil || ACT_MANUAL.has(c.type) || (S.fo && FDCT.has(c.type))) || !c.label || t.mn) continue;
     const prev = m[c.label];
     if(prev){
       const pPri = T[prev.type].coil || prev.type === 'thermal3', nPri = t.coil || c.type === 'thermal3';
@@ -1788,6 +1788,7 @@ function actState(c, inst){
   switch(c.type){
     case 'thermal3': return !!r.tripped;
     case 'bpNO': case 'bpNF': return !!r.pressed;
+    case 'fdcNO': case 'fdcNF': return fdcActive(c);
     case 'interrupteur': case 'au': return mode === 'sim' && !!c.on;
     case 'disj': case 'disj2': case 'disj3': case 'diff': case 'diff4': return mode === 'sim' && !r.open;
     default: return inst && TIMED.has(c.type) ? !!r.energized : !!r.active;
@@ -3067,19 +3068,25 @@ const FO = {CW:120, RH:100, COLS:10, ROWS:7, GAP:100, CART:76};
 FO.FW = FO.CW * FO.COLS; FO.FH = FO.RH * FO.ROWS;
 const FO_L = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 /* appareils qui reçoivent un repère calculé d'après leur position (les moteurs, fins de course, vérins… gardent le leur : d'autres éléments s'y réfèrent) */
-const FO_TYPES = new Set(['bobine','bobineTON','bobineTOF','telerupteur','minuterie','thermal3','bpNO','bpNF','interrupteur','au','vaetvient','permutateur','interBip','interDouble','vaetvient2','vaetvientBip','disj','disj2','disj3','diff','diff4','fusible','lampe','voyant','sonnerie']);
+const FO_TYPES = new Set(['bobine','bobineTON','bobineTOF','telerupteur','minuterie','thermal3','bpNO','bpNF','interrupteur','au','vaetvient','permutateur','interBip','interDouble','vaetvient2','vaetvientBip','disj','disj2','disj3','diff','diff4','fusible','lampe','voyant','sonnerie','fdcNO','fdcNF','moteur','motor6','dahlander','moteurDC']);
+const FDCT = new Set(['fdcNO', 'fdcNF']);
+/* fins de course et capteurs : leur nom sert aussi aux vérins (A0, A1) ; s'il y a un vérin sur la page, ils gardent leur nom */
+const foSensor = c => FDCT.has(c.type) || !!T[c.type].prox;
+function foIs(c){ if(!(FO_TYPES.has(c.type) || (T[c.type].prox && T[c.type].prefix))) return false; return !(foSensor(c) && S.comps.some(x => T[x.type].cyl)); }
 let lastActId = '', lastCoilId = '';
 const foPitch = () => FO.FW + FO.GAP;
-const foMaster = c => !!S.fo && FO_TYPES.has(c.type);
-const foLinkable = c => foMaster(c) && ((T[c.type].coil && !T[c.type].mn) || ACT_MANUAL.has(c.type));
-const foOwn = c => (c.type === 'bpNO' || c.type === 'interrupteur') ? 'no' : (c.type === 'bpNF' || c.type === 'au') ? 'nf' : null;
+const foRows = () => (S.fo && S.fo.rows) || FO.ROWS;
+const foH = () => foRows() * FO.RH;
+const foMaster = c => !!S.fo && foIs(c);
+const foLinkable = c => foMaster(c) && ((T[c.type].coil && !T[c.type].mn) || ACT_MANUAL.has(c.type) || FDCT.has(c.type));
+const foOwn = c => (c.type === 'bpNO' || c.type === 'interrupteur' || c.type === 'fdcNO') ? 'no' : (c.type === 'bpNF' || c.type === 'au' || c.type === 'fdcNF') ? 'nf' : null;
 const foCls = c => c.cls || T[c.type].prefix;
 function foMasterOf(c){ const m = c.lk && byId(c.lk); return m && foLinkable(m) ? m : null; }
 function foAddr(c){
   const n = Math.max(1, (S.fo && S.fo.n) || 1);
   const f = Math.max(0, Math.min(n - 1, Math.floor((c.x + FO.GAP / 2) / foPitch())));
   const col = Math.max(1, Math.min(FO.COLS, Math.floor((c.x - f * foPitch()) / FO.CW) + 1));
-  const row = Math.max(0, Math.min(FO.ROWS - 1, Math.floor(c.y / FO.RH)));
+  const row = Math.max(0, Math.min(foRows() - 1, Math.floor(c.y / FO.RH)));
   return {f: f + 1, col, row: FO_L[row]};
 }
 /* rang d'un contact parmi ceux du même organe (le contact propre d'un bouton compte pour le premier) */
@@ -3108,6 +3115,17 @@ function foRel(c){
 }
 const foUnl = c => !!S.fo && T[c.type].contact && !foMasterOf(c);
 /* recalcule tous les repères d'après la position : appareils d'abord, puis contacts (ils reprennent le repère de leur organe) */
+/* bande, porte, monte-charge : leur moteur et leurs fins de course sont des liens (choisis dans une liste) ; le nom que le simulateur utilise suit le repère de l'appareil lié */
+const FOLNK = {bande: ['motor', 'left', 'right', 'carter'], porte: ['motor', 'left', 'right'], monte: ['motor', 'fcb', 'cb', 'ch', 'fch']};
+const FOLNK_ID = {pBm: 'motor', pBl: 'left', pBr: 'right', pBc: 'carter', pMm: 'motor', pMfcb: 'fcb', pMcb: 'cb', pMch: 'ch', pMfch: 'fch'};
+const foCand = f => f === 'motor' ? (x => !!(T[x.type].motor || T[x.type].multi || T[x.type].dcm)) : (x => foSensor(x));
+function foCarrierHTML(c, h){
+  return h.replace(/<input id="(pBm|pBl|pBr|pBc|pMm|pMfcb|pMcb|pMch|pMfch)" value="[^"]*" autocomplete="off">/g, (m, id) => {
+    const f = FOLNK_ID[id], L = S.comps.filter(x => foIs(x) && foCand(f)(x)), cur = c.ln && c.ln[f];
+    return `<select id="${id}"><option value="">— aucun —</option>${L.map(x => `<option value="${x.id}"${cur === x.id ? ' selected' : ''}>${esc(x.label)} · ${esc(T[x.type].name)}</option>`).join('')}</select>`;
+  });
+}
+function foSetLink(c, f, id){ c.ln = c.ln || {}; if(id) c.ln[f] = id; else { delete c.ln[f]; c[f] = ''; } }
 function folioSync(){
   if(!S.fo) return;
   const used = new Set(), ren = {};
@@ -3122,6 +3140,7 @@ function folioSync(){
     const t = T[c.type];
     if(t.contact){ const m = foMasterOf(c); const l = m ? m.label : ''; if(c.label !== l) c.label = l; }
     else if(c.type === 'bobineMN' && ren[c.label]) c.label = ren[c.label];
+    const F = FOLNK[c.type]; if(F && c.ln) F.forEach(f => { const x = c.ln[f] && byId(c.ln[f]); if(x && x.label && c[f] !== x.label) c[f] = x.label; });
   }
 }
 function foBG(){
@@ -3131,12 +3150,12 @@ function foBG(){
   let o = '<g class="fo-g">';
   for(let i = 0; i < n; i++){
     const x0 = i * foPitch();
-    o += `<rect class="fo-frame" x="${x0}" y="0" width="${FO.FW}" height="${FO.FH}"/>`;
-    for(let j = 1; j < FO.COLS; j++) o += `<line class="fo-line" x1="${x0 + j * FO.CW}" y1="0" x2="${x0 + j * FO.CW}" y2="${FO.FH}"/>`;
-    for(let j = 1; j < FO.ROWS; j++) o += `<line class="fo-line" x1="${x0}" y1="${j * FO.RH}" x2="${x0 + FO.FW}" y2="${j * FO.RH}"/>`;
+    o += `<rect class="fo-frame" x="${x0}" y="0" width="${FO.FW}" height="${foH()}"/>`;
+    for(let j = 1; j < FO.COLS; j++) o += `<line class="fo-line" x1="${x0 + j * FO.CW}" y1="0" x2="${x0 + j * FO.CW}" y2="${foH()}"/>`;
+    for(let j = 1; j < foRows(); j++) o += `<line class="fo-line" x1="${x0}" y1="${j * FO.RH}" x2="${x0 + FO.FW}" y2="${j * FO.RH}"/>`;
     for(let j = 0; j < FO.COLS; j++) o += `<text class="fo-tick" x="${x0 + j * FO.CW + FO.CW / 2}" y="-8">${j + 1}</text>`;
-    for(let j = 0; j < FO.ROWS; j++) o += `<text class="fo-tick" x="${x0 - 14}" y="${j * FO.RH + FO.RH / 2 + 5}">${FO_L[j]}</text>`;
-    const y0 = FO.FH + 14, h = FO.CART, w = FO.FW;
+    for(let j = 0; j < foRows(); j++) o += `<text class="fo-tick" x="${x0 - 14}" y="${j * FO.RH + FO.RH / 2 + 5}">${FO_L[j]}</text>`;
+    const y0 = foH() + 14, h = FO.CART, w = FO.FW;
     o += `<rect class="fo-cell" x="${x0}" y="${y0}" width="${w}" height="${h}"/>`;
     [[0, 'Titre', title], [0.46, 'Nom', nm], [0.74, 'Date', ds], [0.9, 'Folio', (i + 1) + ' / ' + n]].forEach(([a, k, v], ci) => {
       const cx = x0 + a * w;
@@ -3150,6 +3169,10 @@ function foPropsMaster(c){
   const a = foAddr(c), t = T[c.type];
   let h = `<label>Repère (automatique)<input id="pLabel" value="${esc(c.label || '')}" disabled></label>`;
   h += `<p class="help">Folio ${a.f} · colonne ${a.col} · ligne ${a.row}. Le repère change quand tu déplaces l’appareil.</p>`;
+  if(consigne){
+    const names = [...new Set(((EX[consigne.key] || {}).spec || {c: []}).c.map(r => (r[4] || {}).label).filter(Boolean))].sort();
+    h += `<label>Nom dans la consigne<input id="pRl" list="pRlList" value="${esc(c.rl || '')}" autocomplete="off"></label><datalist id="pRlList">${names.map(l => `<option value="${esc(l)}">`).join('')}</datalist><p class="help">C’est le nom que la consigne donne à cet appareil (S1, KM1…) : la vérification du défi s’en sert.</p>`;
+  }
   if(t.coil && !t.mn) h += `<label>Classe<select id="pCls">${[['K', 'K : relais'], ['KA', 'KA : contacteur auxiliaire'], ['KM', 'KM : contacteur moteur']].map(([v, n]) => `<option value="${v}"${foCls(c) === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`;
   if(foLinkable(c)){
     const x = foXref(c);
@@ -3160,7 +3183,7 @@ function foPropsMaster(c){
 function foPropsContact(c){
   const m = foMasterOf(c), L = S.comps.filter(foLinkable), tm = foTerms(c);
   let h = `<label>Contact lié à (bobine, bouton…)<select id="pLk"><option value="">— non lié —</option>${L.map(x => `<option value="${x.id}"${c.lk === x.id ? ' selected' : ''}>${esc(x.label)} · ${esc(T[x.type].name)}</option>`).join('')}</select></label>`;
-  h += m ? `<p class="help">Il porte le repère de son organe : <b>${esc(m.label)}</b>${tm ? ' · bornes ' + tm[0] + '/' + tm[1] : ''}. Déplace le contact où tu veux sur le folio : son repère ne change pas, son emplacement s’affiche sous l’organe.</p>`
+  h += m ? `<p class="help">Il porte le repère de son organe : <b>${esc(m.label)}</b>${m.rl ? ' (dans la consigne : ' + esc(m.rl) + ')' : ''}${tm ? ' · bornes ' + tm[0] + '/' + tm[1] : ''}. Déplace le contact où tu veux sur le folio : son repère ne change pas, son emplacement s’affiche sous l’organe.</p>`
     : '<p class="help">Ce contact n’est lié à aucun organe : il reste orange. Choisis la bobine ou le bouton qui le commande ; tu peux revenir ici plus tard si l’organe n’est pas encore posé.</p>';
   if(m && c.type !== 'poles3' && TIMED.has(m.type)) h += `<label style="display:flex;gap:8px;align-items:center;color:var(--fg)"><input id="pInst" type="checkbox"${c.inst ? ' checked' : ''}> Contact instantané (non temporisé)</label>`;
   return h;
@@ -3172,21 +3195,61 @@ function renderFoBar(){
   const n = S.fo.n || 1; $('#foN').textContent = n + (n > 1 ? ' folios' : ' folio');
   const t = $('#foTitle'); if(document.activeElement !== t) t.value = S.fo.title || '';
 }
-$('#btnFolio').onclick = () => {
-  if(S.fo){ snap(); S.fo = undefined; sel = null; changed(); return; }
-  if(consigne || S.sv || S.plan || S.dep || S.comps.some(c => c.type === 'pupitre')){ flash('Les folios s’utilisent en mode libre : ouvre d’abord « Mode libre ».'); return; }
-  if(mode === 'sim') setMode('edit');
-  snap();
-  const am = actMapBuild().m;
+/* folios disponibles : page libre, ou défi de câblage dont la solution est connue (la vérification compare alors la structure et les liens, pas les noms) */
+function foEligible(){
+  if(S.sv || S.plan || S.dep || S.comps.some(c => c.type === 'pupitre')) return false;
+  if(!consigne) return true;
+  if(consigne.kind !== 'defi') return false;
+  const ex = EX[consigne.key];
+  return !!(ex && ex.spec && ex.spec.c && !ex.sv && !ex.pup && !ex.q3 && !ex.fiche && !ex.spec.c.some(r => r[1] === 'bornier'));
+}
+/* défis : la vérification compare le schéma aux noms de la consigne (S1, KM1…) ; en folios, chaque appareil garde ce nom (rl) en plus de son repère */
+function foShadow(comps){
+  if(!S.fo) return comps;
+  const nm = c => c.rl || c.label || '';
+  return comps.map(c => {
+    if(foIs(c)) return Object.assign({}, c, {label: nm(c)});
+    if(T[c.type].contact){ const m = foMasterOf(c); return Object.assign({}, c, {label: m ? nm(m) : ''}); }
+    return c;
+  });
+}
+function foNextRl(prefix){
+  let n = 0; const re = new RegExp('^' + prefix + '(\\d+)$');
+  S.comps.forEach(c => { const m = re.exec(c.rl || ''); if(m) n = Math.max(n, +m[1]); });
+  return prefix + (n + 1);
+}
+function foEnable(){
   S.fo = {n: 1, title: ''};
-  S.comps.forEach(c => { if(T[c.type].contact && !c.lk){ const m = am[c.label]; if(m && FO_TYPES.has(m.type)) c.lk = m.id; } });
+  const am = actMapBuild().m;
+  S.comps.forEach(c => {
+    const t = T[c.type];
+    if(t.contact && !c.lk){ const m = am[c.label]; if(m && foIs(m)) c.lk = m.id; }
+    if(consigne && c.label && (foIs(c) || t.contact) && !c.rl) c.rl = c.label;
+  });
+  S.comps.forEach(c => { const F = FOLNK[c.type]; if(!F) return; c.ln = {}; F.forEach(f => { const x = S.comps.find(y => foIs(y) && y.label && y.label === c[f] && foCand(f)(y)); if(x) c.ln[f] = x.id; }); });
   if(S.comps.length){
     const mx = Math.min(...S.comps.map(c => c.x)), my = Math.min(...S.comps.map(c => c.y));
     const dx = snapV(FO.CW - mx), dy = snapV(FO.RH - my);
     if(dx || dy){ S.comps.forEach(c => { c.x += dx; c.y += dy; (c.pr || []).forEach(p => { if(p && p.x != null){ p.x += dx; p.y += dy; } }); }); S.wires.forEach(w => (w.pts || []).forEach(p => { p.x += dx; p.y += dy; })); }
-    S.fo.n = Math.max(1, Math.min(12, Math.floor((Math.max(...S.comps.map(c => c.x)) + FO.GAP / 2) / foPitch()) + 1));
+    S.fo.n = Math.max(1, Math.min(12, Math.floor((Math.max(...S.comps.map(c => c.x + 60)) + FO.GAP / 2) / foPitch()) + 1));
+    const my2 = Math.max(...S.comps.map(c => c.y + 60));
+    if(my2 > FO.ROWS * FO.RH) S.fo.rows = Math.min(14, Math.ceil(my2 / FO.RH));
   }
-  changed(); fit();
+}
+function foDisable(){
+  /* on rend aux appareils du défi le nom de la consigne (S1, KM1…) pour que la vérification d'origine s'applique */
+  S.comps.forEach(c => { if(foIs(c) && c.rl) c.label = c.rl; });
+  S.comps.forEach(c => { if(T[c.type].contact){ const m = c.lk && byId(c.lk); if(m && m.rl) c.label = m.rl; } });
+  S.comps.forEach(c => { const F = FOLNK[c.type]; if(F && c.ln) F.forEach(f => { const x = c.ln[f] && byId(c.ln[f]); if(x) c[f] = x.rl || x.label || c[f]; }); delete c.ln; });
+  S.comps.forEach(c => { delete c.rl; });
+  S.fo = undefined;
+}
+$('#btnFolio').onclick = () => {
+  if(S.fo){ snap(); foDisable(); sel = null; changed(); return; }
+  if(!foEligible()){ flash(consigne ? 'Les folios ne sont pas disponibles pour ce défi.' : 'Les folios ne sont pas disponibles ici.'); return; }
+  if(mode === 'sim') setMode('edit');
+  snap(); foEnable(); changed(); fit();
+  if(consigne) flash('Repères en folio : le nom de la consigne (S1, KM1…) reste indiqué dans le panneau de chaque appareil.');
 };
 $('#foPlus').onclick = () => { if(!S.fo) return; snap(); S.fo.n = Math.min(12, (S.fo.n || 1) + 1); changed(); fit(); };
 $('#foMinus').onclick = () => {
@@ -3283,7 +3346,7 @@ function renderPanels(){
   const wr = sel && sel.k === 'w' ? S.wires.find(x => x.id === sel.id) : null;
   if(mode === 'edit' && (c || wr) && !wiring && !(S.sv && ((c && !c.mob) || (wr && wr.fix)))){
     propsEl.hidden = false;
-    const sig = JSON.stringify([sel, c && [c.label, c.delay, c.color, c.rot, c.inst, c.u, c.up, c.us, c.label2, c.s0, c.s1, c.motor, c.left, c.right, c.carter, c.leftFwd, c.out, c.fn, c.mat, c.model, c.cmd, c.ref, c.tu, c.td, c.n, c.lay, c.h, c.type === 'pupitre' ? PUPSEL : 0], wr && wr.col]);
+    const sig = JSON.stringify([sel, c && [c.label, c.delay, c.color, c.rot, c.inst, c.u, c.up, c.us, c.label2, c.s0, c.s1, c.motor, c.left, c.right, c.carter, c.leftFwd, c.out, c.fn, c.mat, c.model, c.cmd, c.ref, c.tu, c.td, c.n, c.lay, c.h, c.lk, c.rl, c.cls, c.ln, c.type === 'pupitre' ? PUPSEL : 0], wr && wr.col]);
     if(propsEl.dataset.sig !== sig){ propsEl.dataset.sig = sig; propsEl.innerHTML = c ? propsHTML(c) : wireHTML(wr); bindProps(c, wr); }
   } else { propsEl.hidden = true; propsEl.dataset.sig = ''; }
   // sim panels
@@ -3387,6 +3450,7 @@ function propsHTML(c){
   if(T[c.type].mn) h += `<p class="help">Donne-lui le même repère que le disjoncteur qu’elle fait déclencher. Sans tension, ce disjoncteur s’ouvre et ne peut pas être réarmé.</p>`;
   else if(T[c.type].coil) h += `<p class="help">Ajoute des contacts ou des pôles de puissance avec le repère ${esc(c.label)} : ils suivront cette bobine.</p>`;
   h += `<div class="row">${isMM(c) ? '' : '<button class="btn" id="pRot">↻ Pivoter</button>'}<button class="btn" id="pDel">Supprimer</button></div>`;
+  if(S.fo && FOLNK[c.type]) h = foCarrierHTML(c, h);
   return h;
 }
 function wireHTML(wr){ return `<div class="t"><b>${S.plan ? 'Conducteur' : 'Fil'}</b><span>${S.plan ? PCOLS.find(x => x[0] === (wr.col || 'brun'))[2] : 'conducteur'}</span></div>` +
@@ -3395,6 +3459,7 @@ function wireHTML(wr){ return `<div class="t"><b>${S.plan ? 'Conducteur' : 'Fil'
 function bindProps(c, wr){
   const L = $('#pLabel'); if(L) L.onchange = () => { snap(); c.label = L.value.trim().toUpperCase(); rememberLabel(c); changed(); };
   const LK = $('#pLk'); if(LK) LK.onchange = () => { snap(); if(LK.value) c.lk = LK.value; else delete c.lk; changed(); };
+  const RL = $('#pRl'); if(RL) RL.onchange = () => { snap(); c.rl = RL.value.trim().toUpperCase(); changed(); };
   const CL = $('#pCls'); if(CL) CL.onchange = () => { snap(); if(CL.value === T[c.type].prefix) delete c.cls; else c.cls = CL.value; changed(); };
   const D = $('#pDelay'); if(D) D.onchange = () => { snap(); c.delay = Math.max(0.5, Number(D.value) || T[c.type].delay); changed(); };
   const I = $('#pInst'); if(I) I.onchange = () => { snap(); c.inst = I.checked; changed(); };
@@ -3402,11 +3467,11 @@ function bindProps(c, wr){
   const UP = $('#pUp'); if(UP) UP.onchange = () => { snap(); c.up = +UP.value === 230 ? undefined : +UP.value; changed(); };
   const US = $('#pUs'); if(US) US.onchange = () => { snap(); c.us = +US.value === 24 ? undefined : +US.value; changed(); };
   const U = $('#pU'); if(U) U.onchange = () => { snap(); c.u = +U.value === 230 ? undefined : +U.value; changed(); };
-  [['pBm','motor'],['pBl','left'],['pBr','right'],['pBc','carter']].forEach(([id, f]) => { const e = $('#' + id); if(e) e.onchange = () => { snap(); c[f] = e.value.trim().toUpperCase(); changed(); }; });
+  [['pBm','motor'],['pBl','left'],['pBr','right'],['pBc','carter']].forEach(([id, f]) => { const e = $('#' + id); if(e) e.onchange = () => { snap(); if(S.fo && e.tagName === 'SELECT') foSetLink(c, f, e.value); else c[f] = e.value.trim().toUpperCase(); changed(); }; });
   const BD = $('#pBd'); if(BD) BD.onchange = () => { snap(); c.leftFwd = BD.value === 'g'; changed(); };
   const PMo = $('#pModel'); if(PMo) PMo.onchange = () => { snap(); c.model = PMo.value === '24RC' ? '24RC' : undefined; changed(); };
   const PLg = $('#pLogo'); if(PLg) PLg.onclick = () => openLogo(c.id);
-  [['pMm','motor'],['pMfcb','fcb'],['pMcb','cb'],['pMch','ch'],['pMfch','fch']].forEach(([id, f]) => { const el = $('#' + id); if(el) el.onchange = () => { snap(); c[f] = el.value.trim(); changed(); }; });
+  [['pMm','motor'],['pMfcb','fcb'],['pMcb','cb'],['pMch','ch'],['pMfch','fch']].forEach(([id, f]) => { const el = $('#' + id); if(el) el.onchange = () => { snap(); if(S.fo && el.tagName === 'SELECT') foSetLink(c, f, el.value); else c[f] = el.value.trim(); changed(); }; });
   const PBt = $('#pBt'); if(PBt) PBt.onchange = () => { snap(); c.bt = PBt.value; changed(); };
   const PPs = $('#pPs'); if(PPs) PPs.onchange = () => { snap(); c.ps = Math.max(1, Math.min(60, Number(PPs.value) || 15)); changed(); };
   const PO = $('#pOut'); if(PO) PO.onchange = () => { snap(); c.out = PO.value === 'npn' ? 'npn' : undefined; changed(); };
@@ -3465,6 +3530,7 @@ function newComp(type, x, y, props){
   if(t.color) c.color = t.color;
   Object.assign(c, props || {});
   if(S.fo){
+    if(consigne && foIs(c) && t.prefix) c.rl = foNextRl(t.prefix);
     if((t.coil && !t.mn) || type === 'thermal3'){ lastActId = c.id; if(type === 'bobine') lastCoilId = c.id; }
     else if(t.contact){ const id = type === 'poles3' ? (lastCoilId || lastActId) : lastActId; if(id && byId(id)) c.lk = id; }
   }
@@ -4038,7 +4104,7 @@ function fit(){
   S.wires.forEach(w => w.pts.forEach(p => { x0 = Math.min(x0, p.x - 20); x1 = Math.max(x1, p.x + 20); y0 = Math.min(y0, p.y - 20); y1 = Math.max(y1, p.y + 20); }));
   if(S.sv){ x0 = Math.min(x0, -80); x1 = Math.max(x1, 1740); y0 = Math.min(y0, -300); y1 = Math.max(y1, 1100); }
   if(S.plan) S.plan.boxes.forEach(b => { x0 = Math.min(x0, b.l - 10); x1 = Math.max(x1, b.r + 10); y0 = Math.min(y0, b.t - 10); y1 = Math.max(y1, b.b + 10); });
-  if(S.fo){ x0 = Math.min(x0, -40); x1 = Math.max(x1, (S.fo.n || 1) * foPitch() - FO.GAP + 20); y0 = Math.min(y0, -30); y1 = Math.max(y1, FO.FH + FO.CART + 30); }
+  if(S.fo){ x0 = Math.min(x0, -40); x1 = Math.max(x1, (S.fo.n || 1) * foPitch() - FO.GAP + 20); y0 = Math.min(y0, -30); y1 = Math.max(y1, foH() + FO.CART + 30); }
   const {w, h} = vbSize();
   const top = consigne && !consEl.hidden ? Math.min(consEl.offsetHeight + 16, h * 0.45) : 0;
   const s = clampS(Math.min(w / (x1 - x0 + 40), (h - top) / (y1 - y0 + 40), 1.4));
@@ -4531,7 +4597,7 @@ function checkDefi(){
   if(EX[consigne.key] && EX[consigne.key].pup){ pupCheck(); return; }
   const ex = EX[consigne.key], lvl = consigne.lvl || 1;
   const ref = ex.ref || refPrint(consigne.key);
-  const st = {comps: S.comps.filter(c => c.type !== 'defaut' && c.type !== 'multimetre'), wires: S.wires};
+  const st = {comps: foShadow(S.comps.filter(c => c.type !== 'defaut' && c.type !== 'multimetre')), wires: S.wires};
   const mine = fingerprint(st);
   const wiredOK = mine.fp === ref.fp;
   let progMsg = '', progSig = '', progHint = '';
@@ -4851,7 +4917,7 @@ $('#btnClear').onclick = () => {
 $('#btnEx').onclick = () => { renderExList(); $('#mEx').hidden = false; };
 $('#btnHelp').onclick = () => { $('#mHelp').hidden = false; };
 const HIST = [
-  {v:'9.27', d:'28 novembre 2026', t:'Folios et repères automatiques', l:['Nouveau bouton « Folios » : le dessin se fait sur des folios avec cartouche (titre, nom de l’élève, date, numéro de folio), colonnes et lignes comme dans QElectroTech.', 'Le repère des appareils se calcule d’après leur position : tiret, folio, classe, colonne, ligne (par exemple -2KM3E). Il change quand on déplace l’appareil.', 'Un contact est lié à son organe (bobine, bouton…) et reprend son repère ; ses bornes se numérotent 13/14, 11/12, 23/24… ; son emplacement s’affiche sous l’organe.', 'Un contact non lié reste orange ; en sélectionnant un élément, tous ceux qui lui sont liés s’éclairent en bleu.']},
+  {v:'9.27', d:'28 novembre 2026', t:'Folios et repères automatiques', l:['Nouveau bouton « Folios » : le dessin se fait sur des folios avec cartouche (titre, nom de l’élève, date, numéro de folio), colonnes et lignes comme dans QElectroTech.', 'Le repère des appareils se calcule d’après leur position : tiret, folio, classe, colonne, ligne (par exemple -2KM3E). Il change quand on déplace l’appareil.', 'Un contact est lié à son organe (bobine, bouton…) et reprend son repère ; ses bornes se numérotent 13/14, 11/12, 23/24… ; son emplacement s’affiche sous l’organe.', 'Un contact non lié reste orange ; en sélectionnant un élément, tous ceux qui lui sont liés s’éclairent en bleu.', 'Les folios s’utilisent aussi dans les défis de câblage : chaque appareil garde le nom de la consigne (S1, KM1…) en plus de son repère, et la vérification du défi reste la même.', 'Fins de course, capteurs et moteurs reçoivent un repère par position ; la bande, la porte et le monte-charge les retrouvent grâce à un lien choisi dans une liste ; un contact peut être lié à un fin de course.']},
   {v:'9.26', d:'26 novembre 2026', t:'Schéma dans le rapport de TP', l:['Ouvert depuis un rapport de TP de la Plateforme technique, la capture propose « Joindre au rapport de TP » : le schéma s’ajoute aux annexes du rapport de l’élève.']},
   {v:'9.25', d:'23 novembre 2026', t:'Dans la Plateforme technique', l:['Le Banc peut s’ouvrir à l’intérieur de la plateforme de l’école, sans nouvel onglet ni nouvelle connexion.', 'Un chapitre de la plateforme peut ouvrir directement un défi précis ; quand l’élève le réussit, il est coché dans son cours.']},
   {v:'9.24', d:'19 novembre 2026', t:'Gestion des comptes plus claire', l:['Pendant un enregistrement (retirer un accès, autoriser, changer une classe…), la liste indique « Enregistrement en cours… » et ne réagit plus aux clics, puis confirme ce qui a été fait.']},
