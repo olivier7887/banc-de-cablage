@@ -611,7 +611,7 @@ textarea#codeTxt{width:100%;box-sizing:border-box;min-height:180px;font-family:v
       </div>
       <div class="card hint" id="hint" hidden></div>
       <div class="card toast" id="toast" hidden></div>
-      <div class="card" id="foBar" hidden><b>Folios</b><button class="btn" id="foMinus" type="button" title="Retirer le dernier folio">−</button><span id="foN"></span><button class="btn" id="foPlus" type="button" title="Ajouter un folio">+</button><span class="fo-sep"></span>Col.<button class="btn" id="foCm" type="button" title="Retirer une colonne (sur tous les folios)">−</button><span id="foC"></span><button class="btn" id="foCp" type="button" title="Ajouter une colonne (sur tous les folios)">+</button>Lig.<button class="btn" id="foRm" type="button" title="Retirer une ligne (sur tous les folios)">−</button><span id="foR"></span><button class="btn" id="foRp" type="button" title="Ajouter une ligne (sur tous les folios)">+</button><input id="foTitle" maxlength="70" placeholder="Titre du dessin" aria-label="Titre du dessin"><button class="btn ghost" id="foOff" type="button" title="Quitter les folios">Quitter</button></div>
+      <div class="card" id="foBar" hidden><b>Folios</b><button class="btn" id="foMinus" type="button" title="Retirer le dernier folio">−</button><span id="foN"></span><button class="btn" id="foPlus" type="button" title="Ajouter un folio">+</button><span class="fo-sep"></span><button class="btn" id="foOr" type="button" title="Basculer entre portrait et paysage (A4)">Paysage</button>Col.<button class="btn" id="foCm" type="button" title="Retirer une colonne (sur tous les folios)">−</button><span id="foC"></span><button class="btn" id="foCp" type="button" title="Ajouter une colonne (sur tous les folios)">+</button>Lig.<button class="btn" id="foRm" type="button" title="Retirer une ligne (sur tous les folios)">−</button><span id="foR"></span><button class="btn" id="foRp" type="button" title="Ajouter une ligne (sur tous les folios)">+</button><input id="foTitle" maxlength="70" placeholder="Titre du dessin" aria-label="Titre du dessin"><button class="btn ghost" id="foOff" type="button" title="Quitter les folios">Quitter</button></div>
       <div class="card zoomer">
         <button id="zIn" title="Zoomer">+</button><button id="zOut" title="Dézoomer">−</button><button id="zFit" title="Tout afficher" style="font-size:14px">⤢</button>
       </div>
@@ -3068,7 +3068,8 @@ function depProbe(pin){
 
 const gB = $('#gB');
 /* ---------- folios : repères -2S3E (tiret, folio, classe, colonne, ligne du cartouche) ---------- */
-const FO = {CW:90, RH:100, COLS:17, ROWS:8, GAP:100, CART:70, BAND:26};
+/* page A4 (rapport 1 : √2) : seules les colonnes et les lignes changent de taille, jamais la page */
+const FO = {PL:1900, PS:1344, COLS:17, ROWS:8, GAP:100, CART:70, BAND:26};
 
 const FO_L = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 /* appareils qui reçoivent un repère calculé d'après leur position (les moteurs, fins de course, vérins… gardent le leur : d'autres éléments s'y réfèrent) */
@@ -3079,11 +3080,14 @@ const FO_PINTXT = {disj: [[7, -29, '1'], [7, 35, '2']], disj2: [[-13, -29, '1'],
 const foSensor = c => FDCT.has(c.type) || !!T[c.type].prox;
 function foIs(c){ if(!(FO_TYPES.has(c.type) || (T[c.type].prox && T[c.type].prefix))) return false; return !(foSensor(c) && S.comps.some(x => T[x.type].cyl)); }
 let lastActId = '', lastCoilId = '';
-const foCols = () => (S.fo && S.fo.cols) || FO.COLS;
-const foFW = () => foCols() * FO.CW;
+const foPort = () => !!(S.fo && S.fo.o === 'p');
+const foCols = () => (S.fo && S.fo.cols) || (foPort() ? 12 : FO.COLS);
+const foFW = () => (foPort() ? FO.PS : FO.PL) - FO.BAND;
+const foCW = () => foFW() / foCols();
 const foPitch = () => foFW() + FO.GAP;
-const foRows = () => (S.fo && S.fo.rows) || FO.ROWS;
-const foH = () => foRows() * FO.RH;
+const foH = () => (foPort() ? FO.PL : FO.PS) - FO.BAND - FO.CART;
+const foRows = () => (S.fo && S.fo.rows) || (foPort() ? 16 : FO.ROWS);
+const foRH = () => foH() / foRows();
 const foMaster = c => !!S.fo && foIs(c);
 const foLinkable = c => foMaster(c) && ((T[c.type].coil && !T[c.type].mn) || ACT_MANUAL.has(c.type) || FDCT.has(c.type));
 const foOwn = c => (c.type === 'bpNO' || c.type === 'interrupteur' || c.type === 'fdcNO') ? 'no' : (c.type === 'bpNF' || c.type === 'au' || c.type === 'fdcNF') ? 'nf' : null;
@@ -3092,8 +3096,8 @@ function foMasterOf(c){ const m = c.lk && byId(c.lk); return m && foLinkable(m) 
 function foAddr(c){
   const n = Math.max(1, (S.fo && S.fo.n) || 1);
   const f = Math.max(0, Math.min(n - 1, Math.floor((c.x + FO.GAP / 2) / foPitch())));
-  const col = Math.max(1, Math.min(foCols(), Math.floor((c.x - f * foPitch()) / FO.CW) + 1));
-  const row = Math.max(0, Math.min(foRows() - 1, Math.floor(c.y / FO.RH)));
+  const col = Math.max(1, Math.min(foCols(), Math.floor((c.x - f * foPitch()) / foCW()) + 1));
+  const row = Math.max(0, Math.min(foRows() - 1, Math.floor(c.y / foRH())));
   return {f: f + 1, col, row: FO_L[row]};
 }
 /* rang d'un contact parmi ceux du même organe (le contact propre d'un bouton compte pour le premier) */
@@ -3160,14 +3164,14 @@ function foBG(){
     const x0 = i * foPitch(), xs = x0 - B, cw = W + B;
     o += `<rect class="fo-frame" x="${xs}" y="${-B}" width="${cw}" height="${H + B + CH}"/><rect class="fo-cell" x="${x0}" y="0" width="${W}" height="${H}"/>`;
     for(let j = 0; j < foCols(); j++){
-      const cx = x0 + j * FO.CW;
+      const cx = x0 + j * foCW();
       if(j) o += `<line class="fo-cell" x1="${cx}" y1="${-B}" x2="${cx}" y2="0"/><line class="fo-line" x1="${cx}" y1="0" x2="${cx}" y2="${H}"/>`;
-      o += `<text class="fo-tick" x="${cx + FO.CW / 2}" y="${-B / 2 + 5}">${j + 1}</text>`;
+      o += `<text class="fo-tick" x="${cx + foCW() / 2}" y="${-B / 2 + 5}">${j + 1}</text>`;
     }
     for(let j = 0; j < foRows(); j++){
-      const cy = j * FO.RH;
+      const cy = j * foRH();
       if(j) o += `<line class="fo-cell" x1="${xs}" y1="${cy}" x2="${x0}" y2="${cy}"/><line class="fo-line" x1="${x0}" y1="${cy}" x2="${x0 + W}" y2="${cy}"/>`;
-      o += `<text class="fo-tick" x="${xs + B / 2}" y="${cy + FO.RH / 2 + 5}">${FO_L[j]}</text>`;
+      o += `<text class="fo-tick" x="${xs + B / 2}" y="${cy + foRH() / 2 + 5}">${FO_L[j]}</text>`;
     }
     /* cartouche : auteur et date à gauche, titre au centre, fichier et folio à droite (comme dans QElectroTech) */
     const xL = xs + cw * 0.22, xR = xs + cw * 0.78, y1 = H + CH / 2;
@@ -3207,6 +3211,7 @@ function renderFoBar(){
   $('#btnFolio').setAttribute('aria-pressed', S.fo ? 'true' : 'false');
   if(!S.fo) return;
   const n = S.fo.n || 1; $('#foN').textContent = n + (n > 1 ? ' folios' : ' folio');
+  $('#foOr').textContent = foPort() ? 'Portrait' : 'Paysage';
   $('#foC').textContent = foCols(); $('#foR').textContent = foRows();
   const t = $('#foTitle'); if(document.activeElement !== t) t.value = S.fo.title || '';
 }
@@ -3244,11 +3249,11 @@ function foEnable(){
   S.comps.forEach(c => { const F = FOLNK[c.type]; if(!F) return; c.ln = {}; F.forEach(f => { const x = S.comps.find(y => foIs(y) && y.label && y.label === c[f] && foCand(f)(y)); if(x) c.ln[f] = x.id; }); });
   if(S.comps.length){
     const mx = Math.min(...S.comps.map(c => c.x)), my = Math.min(...S.comps.map(c => c.y));
-    const dx = snapV(FO.CW - mx), dy = snapV(FO.RH - my);
+    const dx = snapV(80 - mx), dy = snapV(80 - my);
     if(dx || dy){ S.comps.forEach(c => { c.x += dx; c.y += dy; (c.pr || []).forEach(p => { if(p && p.x != null){ p.x += dx; p.y += dy; } }); }); S.wires.forEach(w => (w.pts || []).forEach(p => { p.x += dx; p.y += dy; })); }
     S.fo.n = Math.max(1, Math.min(12, Math.floor((Math.max(...S.comps.map(c => c.x + 60)) + FO.GAP / 2) / foPitch()) + 1));
     const my2 = Math.max(...S.comps.map(c => c.y + 60));
-    if(my2 > FO.ROWS * FO.RH) S.fo.rows = Math.min(20, Math.ceil((my2 + 40) / FO.RH));
+    if(my2 > FO.PS - FO.BAND - FO.CART){ S.fo.o = 'p'; S.fo.n = Math.max(1, Math.min(12, Math.floor((Math.max(...S.comps.map(c => c.x + 60)) + FO.GAP / 2) / foPitch()) + 1)); }
   }
 }
 function foDisable(){
@@ -3276,19 +3281,28 @@ $('#foMinus').onclick = () => {
 /* colonnes et lignes : valables pour tous les folios du dessin, pour que les cartouches restent identiques */
 function foResize(dc, dr){
   if(!S.fo) return;
-  const oc = foCols(), or = foRows(), nc = oc + dc, nr = or + dr;
+  const nc = foCols() + dc, nr = foRows() + dr;
   if(nc < 6 || nc > 24 || nr < 4 || nr > 20) return;
-  const n = S.fo.n || 1, op = foPitch(), np = nc * FO.CW + FO.GAP;
-  if(dc < 0 && S.comps.some(c => { const f = Math.max(0, Math.min(n - 1, Math.floor((c.x + FO.GAP / 2) / op))); return c.x - f * op + 40 > nc * FO.CW; })){ flash('Des éléments occupent la dernière colonne : déplace-les d’abord.'); return; }
-  if(dr < 0 && S.comps.some(c => c.y + 60 > nr * FO.RH)){ flash('Des éléments occupent la dernière ligne : déplace-les d’abord.'); return; }
-  snap();
-  if(dc){
-    const mv = x => { const f = Math.max(0, Math.min(n - 1, Math.floor((x + FO.GAP / 2) / op))); return x + f * (np - op); };
-    S.comps.forEach(c => { c.x = mv(c.x); (c.pr || []).forEach(p => { if(p && p.x != null) p.x = mv(p.x); }); });
-    S.wires.forEach(w => (w.pts || []).forEach(p => { p.x = mv(p.x); }));
-  }
-  S.fo.cols = nc; S.fo.rows = nr; changed(); fit();
+  snap(); S.fo.cols = nc; S.fo.rows = nr; changed(); fit();
 }
+/* portrait / paysage : la page garde le format A4, les éléments restent à leur place dans chaque folio */
+$('#foOr').onclick = () => {
+  if(!S.fo) return;
+  const n = S.fo.n || 1, op = foPitch(), oc = foCols(), or = foRows(), wasP = foPort();
+  S.fo.o = wasP ? 'l' : 'p';
+  const np = foPitch(), W = foFW(), H = foH();
+  const loc = c => { const f = Math.max(0, Math.min(n - 1, Math.floor((c.x + FO.GAP / 2) / op))); return [f, c.x - f * op]; };
+  if(S.comps.some(c => { const [, lx] = loc(c); return lx + 40 > W || c.y + 60 > H; })){
+    S.fo.o = wasP ? 'p' : 'l'; flash('Des éléments dépasseraient de la page : déplace-les ou ajoute des folios d’abord.'); return;
+  }
+  S.fo.o = wasP ? 'p' : 'l';
+  snap();
+  const mv = x => { const f = Math.max(0, Math.min(n - 1, Math.floor((x + FO.GAP / 2) / op))); return x + f * (np - op); };
+  S.fo.o = wasP ? 'l' : 'p';
+  S.comps.forEach(c => { c.x = mv(c.x); (c.pr || []).forEach(p => { if(p && p.x != null) p.x = mv(p.x); }); });
+  S.wires.forEach(w => (w.pts || []).forEach(p => { p.x = mv(p.x); }));
+  delete S.fo.cols; delete S.fo.rows; changed(); fit();
+};
 $('#foCp').onclick = () => foResize(1, 0); $('#foCm').onclick = () => foResize(-1, 0);
 $('#foRp').onclick = () => foResize(0, 1); $('#foRm').onclick = () => foResize(0, -1);
 $('#foOff').onclick = () => $('#btnFolio').onclick();
