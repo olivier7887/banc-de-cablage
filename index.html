@@ -2466,6 +2466,7 @@ function textSVG(c){
     s += `<text class="lbl${fo ? ' fo' : ''}${orphan ? (S.fo ? ' unl' : ' orphan') : ''}" x="${x}" y="${y + 4}">${esc(c.label || '?')}</text>`;
   }
   (t.ptxt || []).forEach(([lx, ly, tx]) => { const [x, y] = up(lx, ly); s += `<text class="ptxt" x="${x - 3}" y="${y}">${tx}</text>`; });
+  if(S.fo && t.valve){ const a = foAddr(c), [x, y] = up(-72, 52); s += `<text class="lbl fo" x="${x}" y="${y}">-${a.f}V${a.col}${a.row}</text>`; }
   if(S.fo){
     const tm = foTerms(c);
     if(tm) [[7, -29, tm[0]], [7, 35, tm[1]]].forEach(([lx, ly, tx]) => { const [x, y] = up(lx, ly); s += `<text class="ptxt" x="${x - 3}" y="${y}">${tx}</text>`; });
@@ -3073,7 +3074,7 @@ const FO = {PL:1900, PS:1344, COLS:17, ROWS:8, GAP:100, CART:70, BAND:26};
 
 const FO_L = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 /* appareils qui reçoivent un repère calculé d'après leur position (les moteurs, fins de course, vérins… gardent le leur : d'autres éléments s'y réfèrent) */
-const FO_TYPES = new Set(['bobine','bobineTON','bobineTOF','telerupteur','minuterie','thermal3','bpNO','bpNF','interrupteur','au','vaetvient','permutateur','interBip','interDouble','vaetvient2','vaetvientBip','disj','disj2','disj3','diff','diff4','fusible','lampe','voyant','sonnerie','fdcNO','fdcNF','moteur','motor6','dahlander','moteurDC','verinSE','verinDE','transfo','transfo3','alim24','pont']);
+const FO_TYPES = new Set(['bobine','bobineTON','bobineTOF','telerupteur','minuterie','thermal3','bpNO','bpNF','interrupteur','au','vaetvient','permutateur','interBip','interDouble','vaetvient2','vaetvientBip','disj','disj2','disj3','diff','diff4','fusible','lampe','voyant','sonnerie','fdcNO','fdcNF','moteur','motor6','dahlander','moteurDC','verinSE','verinDE','solenoide','vfd','vfdm','demp','transfo','transfo3','alim24','pont']);
 const FDCT = new Set(['fdcNO', 'fdcNF']);
 const FO_PINTXT = {disj: [[7, -29, '1'], [7, 35, '2']], disj2: [[-13, -29, '1'], [-13, 35, '2'], [27, -29, '3'], [27, 35, '4']]};
 /* fins de course et capteurs : leur nom sert aussi aux vérins (A0, A1) ; s'il y a un vérin sur la page, ils gardent leur nom */
@@ -3128,12 +3129,13 @@ function foRel(c){
 const foUnl = c => !!S.fo && T[c.type].contact && !foMasterOf(c);
 /* recalcule tous les repères d'après la position : appareils d'abord, puis contacts (ils reprennent le repère de leur organe) */
 /* bande, porte, monte-charge : leur moteur et leurs fins de course sont des liens (choisis dans une liste) ; le nom que le simulateur utilise suit le repère de l'appareil lié */
-const FOLNK = {bande: ['motor', 'left', 'right', 'carter'], porte: ['motor', 'left', 'right'], monte: ['motor', 'fcb', 'cb', 'ch', 'fch'], verinSE: ['s0', 's1'], verinDE: ['s0', 's1']};
-const FOLNK_ID = {pBm: 'motor', pBl: 'left', pBr: 'right', pBc: 'carter', pMm: 'motor', pMfcb: 'fcb', pMcb: 'cb', pMch: 'ch', pMfch: 'fch', pS0: 's0', pS1: 's1'};
-const foCand = f => f === 'motor' ? (x => !!(T[x.type].motor || T[x.type].multi || T[x.type].dcm)) : (x => foSensor(x));
+const FOLNK = {bande: ['motor', 'left', 'right', 'carter'], porte: ['motor', 'left', 'right'], monte: ['motor', 'fcb', 'cb', 'ch', 'fch'], verinSE: ['s0', 's1'], verinDE: ['s0', 's1'], v32e: ['label'], v52e: ['label'], v52ee: ['label', 'label2']};
+const FOLNK_ID = {pBm: 'motor', pBl: 'left', pBr: 'right', pBc: 'carter', pMm: 'motor', pMfcb: 'fcb', pMcb: 'cb', pMch: 'ch', pMfch: 'fch', pS0: 's0', pS1: 's1', pLabel: 'label', pL2: 'label2'};
+const foCand = f => (f === 'label' || f === 'label2') ? (x => !!T[x.type].coil && !T[x.type].contact) : f === 'motor' ? (x => !!(T[x.type].motor || T[x.type].multi || T[x.type].dcm)) : (x => foSensor(x));
 function foCarrierHTML(c, h){
-  return h.replace(/<input id="(pBm|pBl|pBr|pBc|pMm|pMfcb|pMcb|pMch|pMfch|pS0|pS1)" value="[^"]*" autocomplete="off">/g, (m, id) => {
-    const f = FOLNK_ID[id], L = S.comps.filter(x => foIs(x) && foCand(f)(x)), cur = c.ln && c.ln[f];
+  return h.replace(/<input id="(pBm|pBl|pBr|pBc|pMm|pMfcb|pMcb|pMch|pMfch|pS0|pS1|pLabel|pL2)" value="[^"]*" autocomplete="off">/g, (m, id) => {
+    const f = FOLNK_ID[id]; if(!FOLNK[c.type].includes(f)) return m;
+    const L = S.comps.filter(x => foIs(x) && foCand(f)(x)), cur = c.ln && c.ln[f];
     return `<select id="${id}"><option value="">— aucun —</option>${L.map(x => `<option value="${x.id}"${cur === x.id ? ' selected' : ''}>${esc(x.label)} · ${esc(T[x.type].name)}</option>`).join('')}</select>`;
   });
 }
@@ -3152,7 +3154,8 @@ function folioSync(){
     const t = T[c.type];
     if(t.contact){ const m = foMasterOf(c); const l = m ? m.label : ''; if(c.label !== l) c.label = l; }
     else if(c.type === 'bobineMN' && ren[c.label]) c.label = ren[c.label];
-    const F = FOLNK[c.type]; if(F && c.ln) F.forEach(f => { const x = c.ln[f] && byId(c.ln[f]); if(x && x.label && c[f] !== x.label) c[f] = x.label; });
+    const F = FOLNK[c.type]; if(F && (c.type === 'v32e' || c.type === 'v52e' || c.type === 'v52ee')){ c.ln = c.ln || {}; F.forEach(f => { if(!c.ln[f] && c[f]){ const x = S.comps.find(y => foIs(y) && y.label === c[f] && foCand(f)(y)); if(x) c.ln[f] = x.id; } }); }
+    if(F && c.ln) F.forEach(f => { const x = c.ln[f] && byId(c.ln[f]); if(x && x.label && c[f] !== x.label) c[f] = x.label; });
   }
 }
 function foBG(){
@@ -3506,7 +3509,7 @@ function wireHTML(wr){ return `<div class="t"><b>${S.plan ? 'Conducteur' : 'Fil'
   (S.plan && wr ? `<div class="pcols">${PCOLS.map(([k, col, n]) => `<button class="pcol${(wr.col || 'brun') === k ? ' on' : ''}" data-wcol="${k}"><i style="background:${k === 'vj' ? 'repeating-linear-gradient(135deg,#2f9e44 0 5px,#e0b500 5px 10px)' : col}"></i>${n}</button>`).join('')}</div>` : '') +
   `<div class="row"><button class="btn" id="pDel">Supprimer ${S.plan ? 'le conducteur' : 'le fil'}</button></div>`; }
 function bindProps(c, wr){
-  const L = $('#pLabel'); if(L) L.onchange = () => { snap(); c.label = L.value.trim().toUpperCase(); rememberLabel(c); changed(); };
+  const L = $('#pLabel'); if(L) L.onchange = () => { snap(); if(S.fo && L.tagName === 'SELECT') foSetLink(c, 'label', L.value); else { c.label = L.value.trim().toUpperCase(); rememberLabel(c); } changed(); };
   const LK = $('#pLk'); if(LK) LK.onchange = () => { snap(); if(LK.value) c.lk = LK.value; else delete c.lk; changed(); };
   const RL = $('#pRl'); if(RL) RL.onchange = () => { snap(); c.rl = RL.value.trim().toUpperCase(); changed(); };
   const CL = $('#pCls'); if(CL) CL.onchange = () => { snap(); if(CL.value === T[c.type].prefix) delete c.cls; else c.cls = CL.value; changed(); };
