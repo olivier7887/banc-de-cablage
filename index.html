@@ -362,6 +362,7 @@ button{cursor:pointer}
 #foBar{right:56px;top:10px;display:flex;align-items:center;gap:6px;padding:5px 8px;flex-wrap:wrap;max-width:calc(100% - 70px);justify-content:flex-end}
 #foBar input{min-width:0;width:min(210px,40vw);padding:6px 8px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:13.5px;background:var(--surface);color:var(--fg)}
 #foBar .btn{padding:4px 10px}
+@media (max-width:1100px){body.fo-on .consigne,body.fo-on .constab{top:var(--fobh,150px)}body.fo-on .consigne{max-height:calc(100% - var(--fobh,150px) - 10px)}body.fo-on #foBar{left:10px;right:56px;max-width:none}}
 #foBar .fo-sep{width:1px;align-self:stretch;background:var(--line)}
 .ptxt{font-family:var(--font-mono);font-size:8.5px;fill:var(--ink-soft);pointer-events:none}
 .timer{font-family:var(--font-mono);font-size:10px;fill:var(--accent);font-weight:500;pointer-events:none}
@@ -3211,19 +3212,20 @@ function foPropsContact(c){
   return h;
 }
 function renderFoBar(){
-  const b = $('#foBar'); b.hidden = !S.fo;
+  const b = $('#foBar'); b.hidden = !S.fo; document.body.classList.toggle('fo-on', !!S.fo);
   $('#btnFolio').setAttribute('aria-pressed', S.fo ? 'true' : 'false');
   if(!S.fo) return;
   const n = S.fo.n || 1; $('#foN').textContent = n + (n > 1 ? ' folios' : ' folio');
   $('#foOr').textContent = foPort() ? 'Portrait' : 'Paysage';
   $('#foC').textContent = foCols(); $('#foR').textContent = foRows();
   const t = $('#foTitle'); if(document.activeElement !== t) t.value = S.fo.title || '';
+  document.documentElement.style.setProperty('--fobh', (b.offsetHeight + 20) + 'px');
 }
 /* folios disponibles : page libre, ou défi de câblage dont la solution est connue (la vérification compare alors la structure et les liens, pas les noms) */
 function foEligible(){
   if(S.sv || S.plan || S.dep || S.comps.some(c => c.type === 'pupitre')) return false;
   if(!consigne) return true;
-  if(consigne.kind !== 'defi') return false;
+  if(consigne.kind !== 'defi' && consigne.kind !== 'ex') return false;
   const ex = EX[consigne.key];
   return !!(ex && ex.spec && ex.spec.c && !ex.sv && !ex.pup && !ex.q3 && !ex.fiche && !ex.spec.c.some(r => r[1] === 'bornier'));
 }
@@ -3310,6 +3312,7 @@ $('#foOr').onclick = () => {
 };
 $('#foCp').onclick = () => foResize(1, 0); $('#foCm').onclick = () => foResize(-1, 0);
 $('#foRp').onclick = () => foResize(0, 1); $('#foRm').onclick = () => foResize(0, -1);
+window.addEventListener('resize', () => { if(S.fo) renderFoBar(); });
 $('#foOff').onclick = () => $('#btnFolio').onclick();
 $('#foTitle').oninput = e => { if(S.fo){ S.fo.title = e.target.value; save(); gB.innerHTML = (S.sv ? svBG() : planBG()) + foBG(); } };
 
@@ -4927,7 +4930,7 @@ exBody.addEventListener('click', e => {
 
 /* ---------- persistence & sharing ---------- */
 const STORE = 'banc-cablage-v1';
-const APP_VERSION = '9.33';
+const APP_VERSION = '9.34';
 function save(){ wsSet(STORE, JSON.stringify({S, consigne, v: APP_VERSION})); }
 function restore(){ try{ const d = JSON.parse(wsGet(STORE) || 'null'); if(d && d.S && Array.isArray(d.S.comps) && d.S.comps.length){ S = d.S; consigne = d.consigne || null;
       if(consigne && consigne.kind === 'ex' && EDITION !== 'prof'){ S = {comps:[], wires:[], next:d.S.next || 1}; consigne = null; return false; }
@@ -4969,7 +4972,7 @@ $('#btnClear').onclick = () => {
 $('#btnEx').onclick = () => { renderExList(); $('#mEx').hidden = false; };
 $('#btnHelp').onclick = () => { $('#mHelp').hidden = false; };
 const HIST = [
-  {v:'9.33', d:'29 novembre 2026', t:'Folios et repères automatiques', l:['Nouveau bouton « Folios » : le dessin se fait sur des folios avec cartouche (titre, nom de l’élève, date, numéro de folio), colonnes et lignes comme dans QElectroTech.', 'Le repère des appareils se calcule d’après leur position : tiret, folio, classe, colonne, ligne (par exemple -2KM3E). Il change quand on déplace l’appareil.', 'Un contact est lié à son organe (bobine, bouton…) et reprend son repère ; ses bornes se numérotent 13/14, 11/12, 23/24… ; son emplacement s’affiche sous l’organe.', 'Un contact non lié reste orange ; en sélectionnant un élément, tous ceux qui lui sont liés s’éclairent en bleu.', 'Les folios s’utilisent aussi dans les défis de câblage : chaque appareil garde le nom de la consigne (S1, KM1…) en plus de son repère, et la vérification du défi reste la même.', 'Fins de course, capteurs et moteurs reçoivent un repère par position ; la bande, la porte et le monte-charge les retrouvent grâce à un lien choisi dans une liste ; un contact peut être lié à un fin de course.']},
+  {v:'9.34', d:'29 novembre 2026', t:'Folios et repères automatiques', l:['Nouveau bouton « Folios » : le dessin se fait sur des folios avec cartouche (titre, nom de l’élève, date, numéro de folio), colonnes et lignes comme dans QElectroTech.', 'Le repère des appareils se calcule d’après leur position : tiret, folio, classe, colonne, ligne (par exemple -2KM3E). Il change quand on déplace l’appareil.', 'Un contact est lié à son organe (bobine, bouton…) et reprend son repère ; ses bornes se numérotent 13/14, 11/12, 23/24… ; son emplacement s’affiche sous l’organe.', 'Un contact non lié reste orange ; en sélectionnant un élément, tous ceux qui lui sont liés s’éclairent en bleu.', 'Les folios s’utilisent aussi dans les défis de câblage : chaque appareil garde le nom de la consigne (S1, KM1…) en plus de son repère, et la vérification du défi reste la même.', 'Fins de course, capteurs et moteurs reçoivent un repère par position ; la bande, la porte et le monte-charge les retrouvent grâce à un lien choisi dans une liste ; un contact peut être lié à un fin de course.']},
   {v:'9.26', d:'26 novembre 2026', t:'Schéma dans le rapport de TP', l:['Ouvert depuis un rapport de TP de la Plateforme technique, la capture propose « Joindre au rapport de TP » : le schéma s’ajoute aux annexes du rapport de l’élève.']},
   {v:'9.25', d:'23 novembre 2026', t:'Dans la Plateforme technique', l:['Le Banc peut s’ouvrir à l’intérieur de la plateforme de l’école, sans nouvel onglet ni nouvelle connexion.', 'Un chapitre de la plateforme peut ouvrir directement un défi précis ; quand l’élève le réussit, il est coché dans son cours.']},
   {v:'9.24', d:'19 novembre 2026', t:'Gestion des comptes plus claire', l:['Pendant un enregistrement (retirer un accès, autoriser, changer une classe…), la liste indique « Enregistrement en cours… » et ne réagit plus aux clics, puis confirme ce qui a été fait.']},
