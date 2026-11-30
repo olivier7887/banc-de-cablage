@@ -3105,6 +3105,21 @@ function foAddr(c){
   const row = Math.max(0, Math.min(foRows() - 1, Math.floor(c.y / foRH())));
   return {f: f + 1, col, row: FO_L[row]};
 }
+/* en folio : rien ne se pose ni ne se déplace en dehors d'une page (la page la plus proche est choisie, l'appareil reste entier dans la zone de dessin) */
+function foFolioOf(x){ return Math.max(0, Math.min(Math.max(1, S.fo.n || 1) - 1, Math.floor((x + FO.GAP / 2) / foPitch()))); }
+function foClampP(x, y){
+  if(!S.fo) return {x, y};
+  const f = foFolioOf(x), x0 = f * foPitch(), m = 4;
+  return {x: snapV(Math.max(x0 + m, Math.min(x0 + foFW() - m, x))), y: snapV(Math.max(m, Math.min(foH() - m, y)))};
+}
+function foClampC(c, x, y){
+  if(!S.fo) return {x, y};
+  const f = foFolioOf(x), x0 = f * foPitch(), [bx, by, bw, bh] = boxOf(c), m = 4;
+  const pts = [[bx, by], [bx + bw, by], [bx, by + bh], [bx + bw, by + bh]].map(([a, b]) => rot(a, b, c.rot || 0));
+  const ex0 = Math.min(...pts.map(q => q[0])), ex1 = Math.max(...pts.map(q => q[0])), ey0 = Math.min(...pts.map(q => q[1])), ey1 = Math.max(...pts.map(q => q[1]));
+  const lo = x0 + m - ex0, hi = x0 + foFW() - m - ex1, lo2 = m - ey0, hi2 = foH() - m - ey1;
+  return {x: snapV(hi < lo ? lo : Math.max(lo, Math.min(hi, x))), y: snapV(hi2 < lo2 ? lo2 : Math.max(lo2, Math.min(hi2, y)))};
+}
 /* rang d'un contact parmi ceux du même organe (le contact propre d'un bouton compte pour le premier) */
 function foRank(c){
   const m = foMasterOf(c); if(!m) return 0;
@@ -3152,7 +3167,10 @@ function foCarrierHTML(c, h){
   });
 }
 function foSetLink(c, f, id){ c.ln = c.ln || {}; if(id) c.ln[f] = id; else { delete c.ln[f]; c[f] = ''; } }
+/* filière électrotechnique, côté élève : le dessin se fait toujours sur folio (le bâtiment reste libre) */
+const foForced = () => EDITION === 'eleve' && FIL === 'elec';
 function folioSync(){
+  if(!S.fo && foForced() && foEligible()){ foEnable(); setTimeout(fit, 0); }
   if(!S.fo) return;
   const used = new Set(), ren = {};
   for(const c of S.comps){
@@ -3225,6 +3243,7 @@ function foPropsContact(c){
 function renderFoBar(){
   const b = $('#foBar'); b.hidden = !S.fo; document.body.classList.toggle('fo-on', !!S.fo);
   $('#btnFolio').setAttribute('aria-pressed', S.fo ? 'true' : 'false');
+  $('#btnFolio').hidden = foForced(); $('#foOff').hidden = foForced();
   if(!S.fo) return;
   const n = S.fo.n || 1; $('#foN').textContent = n + (n > 1 ? ' folios' : ' folio');
   $('#foOr').textContent = foPort() ? 'Portrait' : 'Paysage';
@@ -3285,6 +3304,7 @@ function foDisable(){
   S.fo = undefined;
 }
 $('#btnFolio').onclick = () => {
+  if(S.fo && foForced()) return;
   if(S.fo){ snap(); foDisable(); sel = null; changed(); return; }
   if(!foEligible()){ flash(consigne ? 'Les folios ne sont pas disponibles pour ce défi.' : 'Les folios ne sont pas disponibles ici.'); return; }
   if(mode === 'sim') setMode('edit');
@@ -3395,7 +3415,7 @@ function renderOverlay(){
     if(a){ const pts = expand([pinPos(a, wiring.a.p), ...wiring.pts, {x: snapV(cursor.x), y: snapV(cursor.y)}]); o += `<polyline class="rubber" points="${pts.map(p => p.x + ',' + p.y).join(' ')}"/>`; }
   }
   if(placing && cursor.has){
-    const c = {id:'ghost', type:placing, x:snapV(cursor.x), y:snapV(cursor.y), rot:0, label:'', on:false, color:'vert', delay:T[placing].delay};
+    const gq = foClampP(snapV(cursor.x), snapV(cursor.y)), c = {id:'ghost', type:placing, x:gq.x, y:gq.y, rot:0, label:'', on:false, color:'vert', delay:T[placing].delay};
     const saved = mode; o += compSVG(c, ' ghostc');
   }
   gO.innerHTML = o;
@@ -3703,7 +3723,7 @@ svg.addEventListener('pointermove', e => {
       } else down.pan = true;
     }
     if(down.drag){
-      const c = down.drag.c, nx = snapV(w.x - down.drag.ox), ny = snapV(w.y - down.drag.oy);
+      const c = down.drag.c, q = foClampC(c, snapV(w.x - down.drag.ox), snapV(w.y - down.drag.oy)), nx = q.x, ny = q.y;
       if(nx !== c.x || ny !== c.y){ if(isMM(c)) (c.pr || []).forEach(p => { if(p && !p.k && p.x != null){ p.x += nx - c.x; p.y += ny - c.y; } }); c.x = nx; c.y = ny; render(); }
       return;
     }
@@ -3752,6 +3772,7 @@ function editClick(d){
     }
     snap();
     const c = newComp(placing, snapV(d.wp.x), snapV(d.wp.y));
+    if(S.fo){ const q = foClampC(c, c.x, c.y); c.x = q.x; c.y = q.y; }
     if(S.sv) c.mob = true;
     S.comps.push(c); rememberLabel(c); sel = {k:'c', id:c.id};
     changed(); return; // on garde le composant choisi : Échap, « Terminé » ou un autre composant arrêtent la pose
@@ -3767,7 +3788,7 @@ function editClick(d){
   if(wiring && S.plan){ if(!d.cid) flash('Touche une borne : le conducteur passe tout seul dans les tubes.'); return; }
   if(wiring){
     if(d.wid && !S.sv){ const w = S.wires.find(x => x.id === d.wid); if(w){ snap(); const j = splitWireAt(w, d.wp); if(j){ addWire(wiring.a, {c: j.id, p: 0}, wiring.pts); wiring = null; changed(); return; } } }
-    const p = {x: snapV(d.wp.x), y: snapV(d.wp.y)};
+    const p = S.fo ? foClampP(snapV(d.wp.x), snapV(d.wp.y)) : {x: snapV(d.wp.x), y: snapV(d.wp.y)};
     const lastP = wiring.pts[wiring.pts.length - 1];
     if(!lastP || lastP.x !== p.x || lastP.y !== p.y) wiring.pts.push(p);
     renderOverlay(); return;
@@ -4944,7 +4965,7 @@ exBody.addEventListener('click', e => {
 
 /* ---------- persistence & sharing ---------- */
 const STORE = 'banc-cablage-v1';
-const APP_VERSION = '9.37';
+const APP_VERSION = '9.38';
 function save(){ wsSet(STORE, JSON.stringify({S, consigne, v: APP_VERSION})); }
 function restore(){ try{ const d = JSON.parse(wsGet(STORE) || 'null'); if(d && d.S && Array.isArray(d.S.comps) && d.S.comps.length){ S = d.S; consigne = d.consigne || null;
       if(consigne && consigne.kind === 'ex' && EDITION !== 'prof'){ S = {comps:[], wires:[], next:d.S.next || 1}; consigne = null; return false; }
@@ -4986,6 +5007,7 @@ $('#btnClear').onclick = () => {
 $('#btnEx').onclick = () => { renderExList(); $('#mEx').hidden = false; };
 $('#btnHelp').onclick = () => { $('#mHelp').hidden = false; };
 const HIST = [
+  {v:'9.38', d:'30 novembre 2026', t:'Folios obligatoires en électrotechnique', l:['Pour les élèves de la filière électrotechnique, le dessin se fait toujours sur folio : le bouton « Folios » disparaît et on ne peut plus poser ni déplacer d’appareil ou de point de fil en dehors d’une page.', 'La filière bâtiment reste inchangée.']},
   {v:'9.37', d:'30 novembre 2026', t:'Folios et repères automatiques', l:['Nouveau bouton « Folios » : le dessin se fait sur des folios avec cartouche (titre, nom de l’élève, date, numéro de folio), colonnes et lignes comme dans QElectroTech.', 'Le repère des appareils se calcule d’après leur position : tiret, folio, classe, colonne, ligne (par exemple -2KM3E). Il change quand on déplace l’appareil.', 'Un contact est lié à son organe (bobine, bouton…) et reprend son repère ; ses bornes se numérotent 13/14, 11/12, 23/24… ; son emplacement s’affiche sous l’organe.', 'Un contact non lié reste orange ; en sélectionnant un élément, tous ceux qui lui sont liés s’éclairent en bleu.', 'Les folios s’utilisent aussi dans les défis de câblage : chaque appareil garde le nom de la consigne (S1, KM1…) en plus de son repère, et la vérification du défi reste la même.', 'Fins de course, capteurs et moteurs reçoivent un repère par position ; la bande, la porte et le monte-charge les retrouvent grâce à un lien choisi dans une liste ; un contact peut être lié à un fin de course.']},
   {v:'9.26', d:'26 novembre 2026', t:'Schéma dans le rapport de TP', l:['Ouvert depuis un rapport de TP de la Plateforme technique, la capture propose « Joindre au rapport de TP » : le schéma s’ajoute aux annexes du rapport de l’élève.']},
   {v:'9.25', d:'23 novembre 2026', t:'Dans la Plateforme technique', l:['Le Banc peut s’ouvrir à l’intérieur de la plateforme de l’école, sans nouvel onglet ni nouvelle connexion.', 'Un chapitre de la plateforme peut ouvrir directement un défi précis ; quand l’élève le réussit, il est coché dans son cours.']},
