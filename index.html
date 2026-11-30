@@ -596,6 +596,7 @@ textarea#codeTxt{width:100%;box-sizing:border-box;min-height:180px;font-family:v
       <button class="btn icon" id="btnUndo" title="Annuler (Ctrl+Z)">↶<span class="lab">Annuler</span></button>
       <button class="btn icon" id="btnClear" title="Vider le schéma">✕<span class="lab">Vider</span></button>
       <button class="btn icon" id="btnShot" title="Capture du schéma (pour Classroom)">📷<span class="lab">Capture</span></button>
+      <button class="btn icon" id="btnFile" title="PDF des folios, enregistrer ou rouvrir ton travail">💾<span class="lab">Fichier</span></button>
       <button class="btn" id="btnCode">Partager</button>
       <button class="btn" id="btnCompte" hidden>Se connecter</button>
       <button class="btn" id="btnProf"></button>
@@ -751,6 +752,16 @@ textarea#codeTxt{width:100%;box-sizing:border-box;min-height:180px;font-family:v
   <div class="shotacts"><button class="btn primary" id="shotJoin" hidden>📎 Joindre au rapport de TP</button><button class="btn primary" id="shotCopy">Copier l’image</button><button class="btn" id="shotShare" hidden>Partager…</button><button class="btn" id="shotDl">Enregistrer l’image</button></div>
   <p class="shotnote">Pour un devoir Classroom : « Ajouter ou créer » › « Fichier », puis choisis l’image enregistrée. L’image copiée se colle (Ctrl+V) dans un Google Docs ou Slides. Sur smartphone, « Partager » propose directement Classroom.</p>
   <p class="shotnote">Fichier : <span id="shotName"></span></p>
+</div></div>
+
+<div class="modal" id="mFile" hidden><div class="sheet" role="dialog" aria-label="Fichier" style="max-width:520px">
+  <div class="top"><h2>Fichier</h2><button class="btn ghost" data-close>Fermer</button></div>
+  <p class="shotnote"><b>PDF des folios</b> : un seul fichier, une page A4 par folio, avec le cartouche (titre, nom, date).</p>
+  <div class="shotacts"><button class="btn primary" id="fPdf">Exporter en PDF</button></div>
+  <p class="shotnote"><b>Enregistrer mon travail</b> : crée un fichier que tu peux rouvrir plus tard, ici ou sur un autre appareil, pour reprendre là où tu t’es arrêté.</p>
+  <div class="shotacts"><button class="btn" id="fSave">Enregistrer mon travail</button><button class="btn" id="fOpen">Ouvrir un travail enregistré</button></div>
+  <input type="file" id="fOpenIn" accept=".json,application/json" hidden>
+  <p class="shotnote" id="fMsg"></p>
 </div></div>
 
 <div class="modal" id="mLic" hidden><div class="sheet" role="dialog" aria-label="Licence" style="max-width:480px">
@@ -5132,7 +5143,7 @@ exBody.addEventListener('click', e => {
 
 /* ---------- persistence & sharing ---------- */
 const STORE = 'banc-cablage-v1';
-const APP_VERSION = '9.43';
+const APP_VERSION = '9.44';
 function save(){ wsSet(STORE, JSON.stringify({S, consigne, v: APP_VERSION})); }
 function restore(){ try{ const d = JSON.parse(wsGet(STORE) || 'null'); if(d && d.S && Array.isArray(d.S.comps) && d.S.comps.length){ S = d.S; consigne = d.consigne || null;
       if(consigne && consigne.kind === 'ex' && EDITION !== 'prof'){ S = {comps:[], wires:[], next:d.S.next || 1}; consigne = null; return false; }
@@ -5174,6 +5185,7 @@ $('#btnClear').onclick = () => {
 $('#btnEx').onclick = () => { renderExList(); $('#mEx').hidden = false; };
 $('#btnHelp').onclick = () => { $('#mHelp').hidden = false; };
 const HIST = [
+  {v:'9.44', d:'30 novembre 2026', t:'PDF des folios et sauvegarde du travail', l:['Nouveau bouton « Fichier » : « Exporter en PDF » crée un seul PDF avec une page A4 par folio (cartouche compris) ; « Enregistrer mon travail » crée un fichier à rouvrir plus tard, sur n’importe quel appareil, avec « Ouvrir un travail enregistré ».']},
   {v:'9.43', d:'30 novembre 2026', t:'Tracé des fils modifiable', l:['Quand on sélectionne un fil, un petit carré apparaît au milieu de chaque tronçon : on le glisse pour déplacer le tronçon. Le bouton « Retracer automatiquement » remet le tracé d’origine.']},
   {v:'9.42', d:'30 novembre 2026', t:'Zones de texte', l:['Nouveau composant « Zone de texte » (groupe Câblage) : on le pose où on veut, on écrit dans le panneau de propriétés (énoncé d’un exercice, consignes…), on règle la largeur et la taille. Le texte passe à la ligne tout seul et reste dans le dessin exporté.']},
   {v:'9.41', d:'30 novembre 2026', t:'Folios partout hors bâtiment, reports libres, rotation à l’espace', l:['Tout ce qui n’est pas du bâtiment se dessine sur folio, aussi en mode prof.', 'Reports de folio : on en pose autant qu’on veut, puis on les relie deux à deux (bouton « Relier à un autre report » ou liste). Le repère s’écrit dans le prolongement de la flèche.', 'Barre d’espace : fait tourner l’appareil sélectionné ou en cours de pose (sans sélection, elle bascule toujours entre montage et simulation).']},
@@ -5409,6 +5421,90 @@ function ladDraw(ctx, R, V, x0, y0, col){
     y += lay.rows * RH + 18;
   });
 }
+
+/* ---------- fichier : PDF des folios, sauvegarde et reprise du travail ---------- */
+function fileBase(){ const nm = (EDITION === 'eleve' ? studentName() : '') || ''; const d = new Date(), z = n => String(n).padStart(2, '0'); return ((nm || 'schema').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'schema') + '_' + d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()); }
+function fileDl(blob, name){ const a = document.createElement('a'); const u = URL.createObjectURL(blob); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
+function pdfBuild(pages, title){
+  const enc = new TextEncoder(), chunks = [], offs = []; let len = 0;
+  const push = b => { const u = typeof b === 'string' ? enc.encode(b) : b; chunks.push(u); len += u.length; };
+  const obj = (id, fn) => { offs[id] = len; push(id + ' 0 obj\n'); fn(); push('endobj\n'); };
+  const n = pages.length;
+  push('%PDF-1.4\n');
+  obj(1, () => push('<< /Type /Catalog /Pages 2 0 R >>\n'));
+  obj(2, () => push('<< /Type /Pages /Count ' + n + ' /Kids [' + pages.map((_, k) => (3 + 3 * k) + ' 0 R').join(' ') + '] >>\n'));
+  pages.forEach((pg, k) => {
+    const pid = 3 + 3 * k, cid = pid + 1, iid = pid + 2, W = pg.w.toFixed(2), H = pg.h.toFixed(2), cs = 'q ' + W + ' 0 0 ' + H + ' 0 0 cm /Im0 Do Q';
+    obj(pid, () => push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + W + ' ' + H + '] /Resources << /XObject << /Im0 ' + iid + ' 0 R >> >> /Contents ' + cid + ' 0 R >>\n'));
+    obj(cid, () => push('<< /Length ' + cs.length + ' >>\nstream\n' + cs + '\nendstream\n'));
+    obj(iid, () => { push('<< /Type /XObject /Subtype /Image /Width ' + pg.jw + ' /Height ' + pg.jh + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + pg.data.length + ' >>\nstream\n'); push(pg.data); push('\nendstream\n'); });
+  });
+  const iid = 3 + 3 * n; obj(iid, () => push('<< /Title (' + String(title || 'Folios').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7e]/g, '').replace(/[()\\]/g, '') + ') /Producer (Banc de cablage) >>\n'));
+  const xo = len, tot = iid + 1;
+  push('xref\n0 ' + tot + '\n0000000000 65535 f \n');
+  for(let i = 1; i < tot; i++) push(String(offs[i]).padStart(10, '0') + ' 00000 n \n');
+  push('trailer\n<< /Size ' + tot + ' /Root 1 0 R /Info ' + iid + ' 0 R >>\nstartxref\n' + xo + '\n%%EOF\n');
+  return new Blob(chunks, {type: 'application/pdf'});
+}
+async function makePdf(){
+  if(!S.fo) throw new Error('nofo');
+  try{ await document.fonts.ready; }catch(e){}
+  const root = document.documentElement, oldTheme = root.getAttribute('data-theme'), oldSel = sel, oldM = msel;
+  sel = null; msel = new Set(); render();
+  root.setAttribute('data-theme', 'light');
+  const pages = [], n = Math.max(1, S.fo.n || 1), port = foPort();
+  try{
+    for(let i = 0; i < n; i++){
+      const box = {x: i * foPitch() - FO.BAND, y: -FO.BAND, w: foFW() + FO.BAND, h: foH() + FO.BAND + FO.CART};
+      const cl = shotInline(svg); const gr = cl.querySelector('#gridRect'); if(gr) gr.remove();
+      const o = shotSvgStr(cl, box, 0, (port ? 1654 : 2339) / box.w);
+      const im = await shotImg(o);
+      const cv = document.createElement('canvas'); cv.width = o.w; cv.height = o.h;
+      const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, o.w, o.h); cx.drawImage(im, 0, 0, o.w, o.h);
+      const b64 = cv.toDataURL('image/jpeg', 0.93).split(',')[1], bin = atob(b64), data = new Uint8Array(bin.length);
+      for(let k = 0; k < bin.length; k++) data[k] = bin.charCodeAt(k);
+      pages.push({w: port ? 595.28 : 841.89, h: port ? 841.89 : 595.28, jw: o.w, jh: o.h, data});
+    }
+  } finally {
+    if(oldTheme === null) root.removeAttribute('data-theme'); else root.setAttribute('data-theme', oldTheme);
+    sel = oldSel; msel = oldM; render();
+  }
+  return pdfBuild(pages, (S.fo && S.fo.title) || (consigne && consigne.title) || 'Folios');
+}
+function fileMsg(t, bad){ const m = $('#fMsg'); m.textContent = t; m.style.color = bad ? 'var(--danger,#b3261e)' : ''; }
+$('#btnFile').onclick = () => { fileMsg(''); $('#fPdf').disabled = !S.fo; $('#fPdf').title = S.fo ? '' : 'Les folios ne sont pas actifs sur ce dessin'; $('#mFile').hidden = false; };
+$('#fPdf').onclick = async () => {
+  const b = $('#fPdf'); b.disabled = true; fileMsg('Création du PDF…');
+  try{ const blob = await makePdf(); fileDl(blob, fileBase() + '.pdf'); fileMsg('PDF enregistré : ' + (S.fo.n || 1) + ' page' + ((S.fo.n || 1) > 1 ? 's' : '') + ' A4.'); }
+  catch(e){ fileMsg('Le PDF n’a pas pu être créé sur cet appareil.', true); }
+  b.disabled = !S.fo;
+};
+$('#fSave').onclick = () => {
+  const d = {app: 'banc-de-cablage', format: 1, v: APP_VERSION, saved: new Date().toISOString(), student: (EDITION === 'eleve' ? studentName() : '') || '', S, consigne};
+  fileDl(new Blob([JSON.stringify(d)], {type: 'application/json'}), fileBase() + '.json');
+  fileMsg('Travail enregistré. Garde ce fichier : « Ouvrir un travail enregistré » te remettra exactement dans cet état.');
+};
+$('#fOpen').onclick = () => $('#fOpenIn').click();
+$('#fOpenIn').onchange = e => {
+  const f = e.target.files && e.target.files[0]; e.target.value = ''; if(!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try{
+      const d = JSON.parse(rd.result);
+      if(!d || d.app !== 'banc-de-cablage' || !validState(d.S)) throw new Error('format');
+      let cs = d.consigne || null;
+      if(cs && cs.key && !EX[cs.key] && cs.kind !== 'dep') cs = null;
+      if(cs && cs.kind === 'ex' && EDITION !== 'prof'){ fileMsg('Cet exemple n’est ouvert que par le professeur.', true); return; }
+      if(S.comps.length && !confirm('Ouvrir ce fichier remplace le dessin en cours. Continuer ?')) return;
+      if(S.comps.length) snap();
+      S = d.S; consigne = cs; sel = null; msel = new Set(); wiring = null; placing = null; badPins = []; badComps.clear(); BADW.clear();
+      if(mode === 'sim') setMode('edit'); else { rtMap.clear(); events = []; OFF_FLAG = false; }
+      save(); renderConsigne(); tickRender(); fit();
+      $('#mFile').hidden = true; flash('Travail rouvert' + (d.saved ? ' (enregistré le ' + new Date(d.saved).toLocaleDateString('fr-BE') + ')' : '') + '.');
+    }catch(err){ fileMsg('Ce fichier n’est pas un travail enregistré par le Banc de câblage.', true); }
+  };
+  rd.readAsText(f);
+};
 let shotURL = null, shotBlob = null, shotName = 'capture.png';
 const SHOT_RES = 3;
 async function makeShot(){
