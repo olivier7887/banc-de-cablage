@@ -314,6 +314,10 @@ button{cursor:pointer}
 .sym .mtxt{font-size:17px}
 .sym .mtxt.s{font-size:12px}
 .sym .stxt{font-size:14px;letter-spacing:.04em}
+.rep{fill:#fff;stroke:var(--ink,#1b1b1b);stroke-width:1.8}
+.rep.unl{stroke:#e8590c;fill:#fff1e6}
+.rept{font-size:11px;text-anchor:start}
+.rept.unl{fill:#e8590c}
 .rbrect{fill:rgba(10,110,200,.08);stroke:#0a6ec8;stroke-width:1.5;stroke-dasharray:6 4}
 .sym.msel .selbox{stroke:#0a6ec8;stroke-width:1.5;stroke-dasharray:5 4;fill:rgba(10,110,200,.07)}
 .sym.sel .selbox{stroke:var(--accent);stroke-width:1.5;stroke-dasharray:5 4;fill:rgba(217,82,12,.06)}
@@ -831,6 +835,7 @@ const snapV = v => Math.round(v / G) * G;
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
 const VCOL = {vert:'#3fb950', rouge:'#e5534b', orange:'#f2a33a', jaune:'#f5d90a', bleu:'#3b82f6', blanc:'#f6f6f0'};
 
+const isJn = c => !!c && (c.type === 'jonction' || c.type === 'report');
 function rot(x, y, r){ for(let i = 0; i < r; i++){ const t = x; x = -y; y = t; } return [x, y]; }
 const ln = (x1,y1,x2,y2,c) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"${c ? ` class="${c}"` : ''}/>`;
 
@@ -1044,7 +1049,7 @@ function bornPlan(st){
   st.wires.forEach(w => {
     const a = by.get(w.a.c), b = by.get(w.b.c); if(!a || !b) return;
     const [bo, bp, dv] = a.type === 'bornier' && b.type !== 'bornier' ? [a, w.a.p, b] : b.type === 'bornier' && a.type !== 'bornier' ? [b, w.b.p, a] : [];
-    if(!bo || dv.type === 'jonction' || !structOf(dv.type)) return;
+    if(!bo || isJn(dv) || !structOf(dv.type)) return;
     out.push(bornClass(bo, bp >> 1) + '<' + compKey(dv));
   });
   return out.sort();
@@ -1728,6 +1733,8 @@ const T = {
     draw:(c,r)=> potDraw(c)},
   jonction:{name:'Point de jonction', group:'cab', prefix:'', pins:[{x:0,y:0,n:''}], box:[-9,-9,18,18], noLabel:true,
     draw:c=> c && c.wago ? wagoSVG() : `<circle r="4.5" class="dot"/>`},
+  report:{name:'Report de folio', group:'cab', prefix:'', pins:[{x:0,y:0,n:''}], box:[-12,-34,24,36], noLabel:true,
+    draw:c=> ln(0, 0, 0, -16) + `<path d="M-9 -16H9L0 -32Z" class="${c && c.lk ? 'rep' : 'rep unl'}"/>`},
   wago:{name:'Connecteur (type Wago)', group:'plan', prefix:'', pins:[{x:0,y:0,n:''}], box:[-22,-12,44,24], noLabel:true, draw:()=> wagoSVG()}
 };
 const GROUPS = [['alim','Alimentation & protection'],['man','Commande manuelle'],['rel','Contacteurs & relais'],['var','Variateurs & démarreurs'],['rec','Récepteurs'],['proc','Partie opérative'],['capt','Capteurs'],['auto','Automate'],['pneu','Pneumatique'],['mes','Mesure'],['cab','Câblage']];
@@ -2466,6 +2473,8 @@ function textSVG(c){
   const t = T[c.type], r = RTV(c);
   let s = '';
   const up = (lx, ly) => { const [x, y] = rot(lx, ly, c.rot || 0); return [c.x + x, c.y + y]; };
+  if(c.type === 'report'){ const [x, y] = up(13, -14); s += `<text class="lbl fo rept${c.lk ? '' : ' unl'}" style="text-anchor:start" x="${x}" y="${y}">${esc(reportTxt(c))}</text>`; }
+  if(c.type === 'jonction' && S.fo && !c.wago && c.label){ const [x, y] = up(8, -7); s += `<text class="lbl fo" x="${x}" y="${y}">${esc(c.label)}</text>`; }
   if(!t.noLabel && c.label !== undefined && !(t.valve && (t.valve.a === 'sol' || t.valve.a === 'roller'))){
     const [lx, ly] = t.labelAt || [-40, 0];
     const fo = !!S.fo && (foMaster(c) || !!t.contact);
@@ -2532,7 +2541,7 @@ function ficheOf(k){ const f = EX[k].fiche; if(!f) return null; if(f.h) return f
 
 function planState(k){
   const full = build(EX[k].spec);
-  const comps = full.comps.filter(c => c.type !== 'jonction' && c.type !== 'defaut').map(c => Object.assign({}, c, {rot:0}));
+  const comps = full.comps.filter(c => !isJn(c) && c.type !== 'defaut').map(c => Object.assign({}, c, {rot:0}));
   const src = comps.find(c => c.type === 'source230'), q = comps.find(c => c.label === 'Q1');
   const lamps = comps.filter(c => c.type === 'lampe'), sws = comps.filter(c => c !== src && c !== q && c.type !== 'lampe');
   sws.sort((a, b) => (a.label || '').localeCompare(b.label || ''));
@@ -2559,7 +2568,7 @@ function planState(k){
 }
 function q3State(k){
   const ex = EX[k], full = build(ex.spec);
-  const comps = full.comps.filter(c => c.type !== 'jonction').map(c => Object.assign({}, c, {rot:0}));
+  const comps = full.comps.filter(c => !isJn(c)).map(c => Object.assign({}, c, {rot:0}));
   const byL = l => comps.find(c => c.label === l);
   const src = comps.find(c => c.type === 'source230'), q = byL('Q1'), pe = comps.find(c => c.type === 'terre');
   const boxes = [
@@ -2787,7 +2796,7 @@ function planSolution(k){
   const uf = new UF(); full.wires.forEach(w => uf.union(key(w.a.c, w.a.p), key(w.b.c, w.b.p)));
   const nuf = neutralUF(full), srcF = full.comps.find(c => c.type === 'source230'), nN = nuf.find(key(srcF.id, 1));
   const groups = new Map();
-  full.comps.forEach(c => { if(c.type === 'jonction') return; T[c.type].pins.forEach((_, i) => { const k2 = key(c.id, i), r = uf.find(k2); if(!groups.has(r)) groups.set(r, []); groups.get(r).push({c: c.id, p: i}); }); });
+  full.comps.forEach(c => { if(isJn(c)) return; T[c.type].pins.forEach((_, i) => { const k2 = key(c.id, i), r = uf.find(k2); if(!groups.has(r)) groups.set(r, []); groups.get(r).push({c: c.id, p: i}); }); });
   const src = full.comps.find(c => c.type === 'source230'), q = full.comps.find(c => c.label === 'Q1');
   const nR = uf.find(key(src.id, 1)), lR = q ? uf.find(key(q.id, 1)) : null;
   groups.forEach((pins, r) => {
@@ -3082,12 +3091,12 @@ const FO = {PL:1900, PS:1344, COLS:17, ROWS:8, GAP:100, CART:70, BAND:26};
 
 const FO_L = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 /* appareils qui reçoivent un repère calculé d'après leur position (les moteurs, fins de course, vérins… gardent le leur : d'autres éléments s'y réfèrent) */
-const FO_TYPES = new Set(['bobine','bobineTON','bobineTOF','telerupteur','minuterie','thermal3','bpNO','bpNF','interrupteur','au','vaetvient','permutateur','interBip','interDouble','vaetvient2','vaetvientBip','disj','disj2','disj3','diff','diff4','fusible','lampe','voyant','sonnerie','fdcNO','fdcNF','moteur','motor6','dahlander','moteurDC','verinSE','verinDE','solenoide','vfd','vfdm','demp','transfo','transfo3','alim24','pont']);
+const FO_TYPES = new Set(['jonction','bobine','bobineTON','bobineTOF','telerupteur','minuterie','thermal3','bpNO','bpNF','interrupteur','au','vaetvient','permutateur','interBip','interDouble','vaetvient2','vaetvientBip','disj','disj2','disj3','diff','diff4','fusible','lampe','voyant','sonnerie','fdcNO','fdcNF','moteur','motor6','dahlander','moteurDC','verinSE','verinDE','solenoide','vfd','vfdm','demp','transfo','transfo3','alim24','pont']);
 const FDCT = new Set(['fdcNO', 'fdcNF']);
 const FO_PINTXT = {lampe: [[7, -29, 'X1'], [7, 35, 'X2']], voyant: [[7, -29, 'X1'], [7, 35, 'X2']], disj: [[7, -29, '1'], [7, 35, '2']], disj2: [[-13, -29, '1'], [-13, 35, '2'], [27, -29, '3'], [27, 35, '4']]};
 /* fins de course et capteurs : leur nom sert aussi aux vérins (A0, A1) ; s'il y a un vérin sur la page, ils gardent leur nom */
 const foSensor = c => FDCT.has(c.type) || !!T[c.type].prox;
-function foIs(c){ if(!(FO_TYPES.has(c.type) || (T[c.type].prox && T[c.type].prefix))) return false; return !(foSensor(c) && S.comps.some(x => { const v = T[x.type].valve; return v && (v.a === 'roller' || v.b === 'roller'); })); }
+function foIs(c){ if(c.wago) return false; if(!(FO_TYPES.has(c.type) || (T[c.type].prox && T[c.type].prefix))) return false; return !(foSensor(c) && S.comps.some(x => { const v = T[x.type].valve; return v && (v.a === 'roller' || v.b === 'roller'); })); }
 let lastActId = '', lastCoilId = '';
 const foPort = () => !!(S.fo && S.fo.o === 'p');
 const foCols = () => (S.fo && S.fo.cols) || (foPort() ? 12 : FO.COLS);
@@ -3100,7 +3109,7 @@ const foRH = () => foH() / foRows();
 const foMaster = c => !!S.fo && foIs(c);
 const foLinkable = c => foMaster(c) && ((T[c.type].coil && !T[c.type].mn) || ACT_MANUAL.has(c.type) || FDCT.has(c.type));
 const foOwn = c => (c.type === 'bpNO' || c.type === 'interrupteur' || c.type === 'fdcNO') ? 'no' : (c.type === 'bpNF' || c.type === 'au' || c.type === 'fdcNF') ? 'nf' : null;
-const FO_CLS = {verinSE: 'A', verinDE: 'A'};
+const FO_CLS = {verinSE: 'A', verinDE: 'A', jonction: 'X'};
 const foCls = c => c.cls || FO_CLS[c.type] || T[c.type].prefix;
 function foMasterOf(c){ const m = c.lk && byId(c.lk); return m && foLinkable(m) ? m : null; }
 function foAddr(c){
@@ -3174,7 +3183,30 @@ function foCarrierHTML(c, h){
 function foSetLink(c, f, id){ c.ln = c.ln || {}; if(id) c.ln[f] = id; else { delete c.ln[f]; c[f] = ''; } }
 /* filière électrotechnique, côté élève : le dessin se fait toujours sur folio (le bâtiment reste libre) */
 const foForced = () => EDITION === 'eleve' && FIL === 'elec';
+/* reports de folio : deux reports liés se comportent comme un fil invisible (conducteur « virt ») entre leurs bornes */
+function reportSync(){
+  const R = S.comps.filter(c => c.type === 'report');
+  if(!R.length && !S.wires.some(w => w.virt)) return;
+  R.forEach(c => { const q = c.lk && byId(c.lk); if(!q || q.type !== 'report' || q.lk !== c.id) c.lk = ''; });
+  const want = new Map();
+  R.forEach(c => { if(c.lk && c.id < c.lk) want.set(c.id + '|' + c.lk, c); });
+  S.wires = S.wires.filter(w => !w.virt || want.has(w.a.c + '|' + w.b.c));
+  want.forEach((c, k) => { if(!S.wires.some(w => w.virt && w.a.c + '|' + w.b.c === k)) S.wires.push({id: 'w' + (S.next++), a: {c: c.id, p: 0}, b: {c: c.lk, p: 0}, pts: [], virt: true}); });
+}
+function reportTxt(c){
+  const q = c.lk && byId(c.lk);
+  if(!q) return '?';
+  if(!S.fo) return '→';
+  const a = foAddr(q); return '→ ' + a.f + '/' + a.col + a.row;
+}
+function foPropsReport(c){
+  const L = S.comps.filter(x => x.type === 'report' && x.id !== c.id && (!x.lk || x.lk === c.id));
+  const name = x => { if(!S.fo) return x.id; const a = foAddr(x); return 'folio ' + a.f + ', colonne ' + a.col + ', ligne ' + a.row; };
+  return `<label>Report relié à<select id="pRep"><option value="">— non relié —</option>${L.map(x => `<option value="${x.id}"${c.lk === x.id ? ' selected' : ''}>${esc(name(x))}</option>`).join('')}</select></label>` +
+    (c.lk ? `<p class="help">Les deux reports forment un seul fil : le courant passe de l’un à l’autre. La flèche indique où se trouve l’autre extrémité.</p>` : '<p class="help">Pose un second report sur l’autre folio : il se relie tout seul à celui-ci. Tu peux aussi choisir ici le report correspondant.</p>');
+}
 function folioSync(){
+  reportSync();
   if(!S.fo && foForced() && foEligible()){ foEnable(); setTimeout(fit, 0); }
   if(!S.fo) return;
   const used = new Set(), ren = {};
@@ -3271,6 +3303,7 @@ function foShadow(comps){
   if(!S.fo) return comps;
   const nm = c => c.rl || c.label || '';
   return comps.map(c => {
+    if(c.type === 'jonction') return Object.assign({}, c, {label: ''});
     if(foIs(c)) return Object.assign({}, c, {label: nm(c)});
     if(FOLNK[c.type] && c.ln){ const d = Object.assign({}, c); FOLNK[c.type].forEach(f => { const x = c.ln[f] && comps.find(y => y.id === c.ln[f]); if(x) d[f] = nm(x); }); return d; }
     if(T[c.type].contact){ const m = foMasterOf(c); return Object.assign({}, c, {label: m ? nm(m) : ''}); }
@@ -3368,6 +3401,7 @@ function render(){
   let w = '';
   const ends = new Map();
   for(const wr of S.wires){
+    if(wr.virt) continue;
     const pts = ptsOf(wr); if(!pts.length) continue;
     [key(wr.a.c, wr.a.p), key(wr.b.c, wr.b.p)].forEach(k => ends.set(k, (ends.get(k) || 0) + 1));
     const ps = pts.map(p => p.x + ',' + p.y).join(' ');
@@ -3391,14 +3425,14 @@ function render(){
     if(mmPins && isMM(c)) continue;
     T[c.type].pins.forEach((_, i) => {
       const {x, y} = pinPos(c, i), k = key(c.id, i);
-      if(c.type !== 'jonction' && (ends.get(k) || 0) >= 2) p += `<circle class="joint" cx="${x}" cy="${y}" r="3.8"/>`;
+      if(!isJn(c) && (ends.get(k) || 0) >= 2) p += `<circle class="joint" cx="${x}" cy="${y}" r="3.8"/>`;
       if(mode === 'edit' || PDRAG || (mode === 'sim' && consigne && consigne.dep && (DEPT.tool === 'V' || DEPT.tool === 'R'))){
-        if(c.type !== 'jonction'){
+        if(!isJn(c)){
           const st = wiring && wiring.a.c === c.id && wiring.a.p === i ? ' start' : (wiring ? ' wiring' : '');
           if(!(ends.get(k) >= 2)) p += `<circle class="pin${st}${T[c.type].pins[i].air ? ' airp' : ''}" cx="${x}" cy="${y}" r="3.6"/>`;
         }
-        p += `<circle class="pinhit" data-pin="${k}" cx="${x}" cy="${y}" r="${c.type === 'jonction' ? 9 : 10}"/>`;
-      } else if(mmPins && c.type !== 'jonction' && !(ends.get(k) >= 2)) p += `<circle class="pin mpin" cx="${x}" cy="${y}" r="3.6"/>`;
+        p += `<circle class="pinhit" data-pin="${k}" cx="${x}" cy="${y}" r="${isJn(c) ? 9 : 10}"/>`;
+      } else if(mmPins && !isJn(c) && !(ends.get(k) >= 2)) p += `<circle class="pin mpin" cx="${x}" cy="${y}" r="3.6"/>`;
     });
   }
   for(const c of S.comps){ if(!isMM(c)) continue;
@@ -3470,6 +3504,7 @@ function propsHTML(c){
   const t = T[c.type];
   const tn = c.wago ? 'Connecteur (type Wago)' : t.name;
   let h = `<div class="t"><b>${esc(c.label || tn)}</b><span>${esc(c.wago ? 'reçoit plusieurs conducteurs' : tn)}</span></div>`;
+  if(c.type === 'report') h += foPropsReport(c);
   if(!t.noLabel){
     if(S.fo && t.contact) h += foPropsContact(c);
     else if(t.contact){
@@ -3554,6 +3589,7 @@ function wireHTML(wr){ return `<div class="t"><b>${S.plan ? 'Conducteur' : 'Fil'
   `<div class="row"><button class="btn" id="pDel">Supprimer ${S.plan ? 'le conducteur' : 'le fil'}</button></div>`; }
 function bindProps(c, wr){
   const L = $('#pLabel'); if(L) L.onchange = () => { snap(); if(S.fo && L.tagName === 'SELECT') foSetLink(c, 'label', L.value); else { c.label = L.value.trim().toUpperCase(); rememberLabel(c); } changed(); };
+  const PRP = $('#pRep'); if(PRP) PRP.onchange = () => { snap(); const old = c.lk && byId(c.lk); if(old) old.lk = ''; c.lk = PRP.value; const q = PRP.value && byId(PRP.value); if(q){ const o2 = q.lk && byId(q.lk); if(o2 && o2 !== c) o2.lk = ''; q.lk = c.id; } changed(); };
   const LK = $('#pLk'); if(LK) LK.onchange = () => { snap(); if(LK.value) c.lk = LK.value; else delete c.lk; changed(); };
   const RL = $('#pRl'); if(RL) RL.onchange = () => { snap(); c.rl = RL.value.trim().toUpperCase(); changed(); };
   const CL = $('#pCls'); if(CL) CL.onchange = () => { snap(); if(CL.value === T[c.type].prefix) delete c.cls; else c.cls = CL.value; changed(); };
@@ -3808,12 +3844,19 @@ function editClick(d){
   }
   if(placing && S.plan && placing !== 'multimetre'){ flash('Sur le schéma de câblage, les appareils sont déjà dans leurs boîtes : tire seulement les conducteurs.'); cancelAction(); return; }
   if(placing){
-    if(!consigne && !licOK() && S.comps.filter(x => x.type !== 'jonction').length >= ESSAI_MAX){
+    if(!consigne && !licOK() && S.comps.filter(x => !isJn(x)).length >= ESSAI_MAX){
       cancelAction(); flash(`Version d’essai : ${ESSAI_MAX} composants au maximum en dessin libre. Le code de licence du professeur lève cette limite.`); return;
     }
     snap();
     const c = newComp(placing, snapV(d.wp.x), snapV(d.wp.y));
     if(S.fo){ const q = foClampC(c, c.x, c.y); c.x = q.x; c.y = q.y; }
+    if(c.type === 'report'){
+      if(!S.fo){ cancelAction(); flash('Les reports de folio s’utilisent sur un folio.'); return; }
+      c.lk = ''; const o = S.comps.find(x => x.type === 'report' && !x.lk);
+      S.comps.push(c);
+      if(o){ o.lk = c.id; c.lk = o.id; sel = {k:'c', id:c.id}; changed(); placing = null; document.querySelectorAll('.pitem.on').forEach(e => e.classList.remove('on')); flash('Les deux reports sont reliés : le fil continue d’un folio à l’autre.'); render(); return; }
+      sel = {k:'c', id:c.id}; changed(); flash('Report posé. Pose maintenant le report correspondant sur l’autre folio : il se reliera tout seul.'); return;
+    }
     if(S.sv) c.mob = true;
     S.comps.push(c); rememberLabel(c); sel = {k:'c', id:c.id};
     changed(); return; // on garde le composant choisi : Échap, « Terminé » ou un autre composant arrêtent la pose
@@ -4579,7 +4622,7 @@ const SHORT = {prise:'prise de courant', terre:'barrette de terre', source230:'a
   solenoide:'bobine d’électrovanne', air:'source d’air', verinSE:'vérin simple effet', verinDE:'vérin double effet', v32m:'distributeur 3/2 à bouton', v32r:'distributeur 3/2 à galet', v32e:'électrovanne 3/2', v32p:'distributeur 3/2 piloté', v52m:'distributeur 5/2 à levier', v52e:'électrovanne 5/2 monostable', v52ee:'électrovanne 5/2 bistable', v52p:'distributeur 5/2 bistable piloté', ou:'cellule OU', et:'cellule ET', regul:'réducteur de débit',
   alim24:'alimentation 24 V continu', capInd:'détecteur inductif', capCap:'détecteur capacitif', capOpt:'détecteur photoélectrique', capMag:'détecteur magnétique', capUs:'détecteur à ultrasons', logo:'module logique LOGO!', vfd:'variateur de fréquence', vfdm:'variateur de fréquence monophasé', demp:'démarreur progressif', pot:'potentiomètre',
   disj2:'disjoncteur bipolaire', transfo:'transformateur', transfo3:'transformateur', fdcNF:'fin de course NF', fdcNO:'fin de course NO', lampe:'lampe', voyant:'voyant', sonnerie:'sonnerie', moteur:'moteur triphasé', motor6:'moteur 6 bornes', dahlander:'moteur Dahlander'};
-const SKIP = new Set(['jonction','defaut','bande','porte','pupitre','monte','multimetre']);
+const SKIP = new Set(['jonction','report','defaut','bande','porte','pupitre','monte','multimetre']);
 function structOf(type){
   const t = T[type];
   if(SKIP.has(type)) return null;
@@ -4708,7 +4751,7 @@ function defiState(ex, lvl){
   return {comps: [...bandes, ...comps], wires:[], next: full.next};
 }
 function netlist(st){
-  const uf = new UF(), jn = new Set(st.comps.filter(c => c.type === 'jonction').map(c => c.id));
+  const uf = new UF(), jn = new Set(st.comps.filter(isJn).map(c => c.id));
   const all = new Set();
   st.wires.forEach(w => { const a = key(w.a.c, w.a.p), b = key(w.b.c, w.b.p); uf.union(a, b); all.add(a); all.add(b); });
   const groups = new Map();
@@ -5006,7 +5049,7 @@ exBody.addEventListener('click', e => {
 
 /* ---------- persistence & sharing ---------- */
 const STORE = 'banc-cablage-v1';
-const APP_VERSION = '9.39';
+const APP_VERSION = '9.40';
 function save(){ wsSet(STORE, JSON.stringify({S, consigne, v: APP_VERSION})); }
 function restore(){ try{ const d = JSON.parse(wsGet(STORE) || 'null'); if(d && d.S && Array.isArray(d.S.comps) && d.S.comps.length){ S = d.S; consigne = d.consigne || null;
       if(consigne && consigne.kind === 'ex' && EDITION !== 'prof'){ S = {comps:[], wires:[], next:d.S.next || 1}; consigne = null; return false; }
@@ -5048,6 +5091,7 @@ $('#btnClear').onclick = () => {
 $('#btnEx').onclick = () => { renderExList(); $('#mEx').hidden = false; };
 $('#btnHelp').onclick = () => { $('#mHelp').hidden = false; };
 const HIST = [
+  {v:'9.40', d:'30 novembre 2026', t:'Reports de folio et épissures repérées', l:['Nouveau composant « Report de folio » (groupe Câblage) : on pose un report sur un folio, puis le report correspondant sur l’autre ; ils se relient tout seuls et forment un seul fil. Chaque flèche indique où se trouve l’autre (ex. → 2/3B).', 'En folio, les points de jonction deviennent des épissures avec un repère automatique (ex. -1X2A).']},
   {v:'9.39', d:'30 novembre 2026', t:'Sélection de groupe sur les folios', l:['Bouton « Sélection » (ou Maj + glisser) : on entoure plusieurs appareils, ils sont sélectionnés avec leurs fils, puis on les déplace ensemble, même sur un autre folio. Maj + clic ajoute ou retire un appareil. Suppr supprime le groupe.']},
   {v:'9.38', d:'30 novembre 2026', t:'Folios obligatoires en électrotechnique', l:['Pour les élèves de la filière électrotechnique, le dessin se fait toujours sur folio : le bouton « Folios » disparaît et on ne peut plus poser ni déplacer d’appareil ou de point de fil en dehors d’une page.', 'La filière bâtiment reste inchangée.']},
   {v:'9.37', d:'30 novembre 2026', t:'Folios et repères automatiques', l:['Nouveau bouton « Folios » : le dessin se fait sur des folios avec cartouche (titre, nom de l’élève, date, numéro de folio), colonnes et lignes comme dans QElectroTech.', 'Le repère des appareils se calcule d’après leur position : tiret, folio, classe, colonne, ligne (par exemple -2KM3E). Il change quand on déplace l’appareil.', 'Un contact est lié à son organe (bobine, bouton…) et reprend son repère ; ses bornes se numérotent 13/14, 11/12, 23/24… ; son emplacement s’affiche sous l’organe.', 'Un contact non lié reste orange ; en sélectionnant un élément, tous ceux qui lui sont liés s’éclairent en bleu.', 'Les folios s’utilisent aussi dans les défis de câblage : chaque appareil garde le nom de la consigne (S1, KM1…) en plus de son repère, et la vérification du défi reste la même.', 'Fins de course, capteurs et moteurs reçoivent un repère par position ; la bande, la porte et le monte-charge les retrouvent grâce à un lien choisi dans une liste ; un contact peut être lié à un fin de course.']},
@@ -6263,7 +6307,7 @@ function propCheck(){
   if(EDITION !== 'prof' || !DK) return 'Les défis se proposent en mode prof : active ta licence prof ou entre le code mode prof.';
   if(S.sv || S.plan) return 'Propose un schéma dessiné en mode Montage, pas le simulateur du local ni un schéma de câblage dans les tubes.';
   if(S.comps.some(c => ['logo', 'zelio', 'pupitre', 'monte'].includes(c.type))) return 'Les schémas avec un automate LOGO! ou un pupitre ne peuvent pas encore être proposés.';
-  if(S.comps.filter(c => c.type !== 'jonction' && c.type !== 'defaut' && c.type !== 'multimetre').length < 2 || !S.wires.length) return 'Dessine d’abord ton schéma complet, composants et fils : il servira de solution au défi.';
+  if(S.comps.filter(c => !isJn(c) && c.type !== 'defaut' && c.type !== 'multimetre').length < 2 || !S.wires.length) return 'Dessine d’abord ton schéma complet, composants et fils : il servira de solution au défi.';
   return '';
 }
 function openProp(){
