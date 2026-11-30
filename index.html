@@ -363,6 +363,8 @@ button{cursor:pointer}
 #foBar input{min-width:0;width:min(210px,40vw);padding:6px 8px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:13.5px;background:var(--surface);color:var(--fg)}
 #foBar .btn{padding:4px 10px}
 @media (max-width:1100px){body.fo-on .consigne,body.fo-on .constab{top:var(--fobh,150px)}body.fo-on .consigne{max-height:calc(100% - var(--fobh,150px) - 10px)}body.fo-on #foBar{left:10px;right:56px;max-width:none}}
+#foBar.min>:not(b):not(#foMin){display:none}
+#foBar.min,body.fo-on #foBar.min{flex-wrap:nowrap;left:auto}
 #foBar .fo-sep{width:1px;align-self:stretch;background:var(--line)}
 .ptxt{font-family:var(--font-mono);font-size:8.5px;fill:var(--ink-soft);pointer-events:none}
 .timer{font-family:var(--font-mono);font-size:10px;fill:var(--accent);font-weight:500;pointer-events:none}
@@ -612,7 +614,7 @@ textarea#codeTxt{width:100%;box-sizing:border-box;min-height:180px;font-family:v
       </div>
       <div class="card hint" id="hint" hidden></div>
       <div class="card toast" id="toast" hidden></div>
-      <div class="card" id="foBar" hidden><b>Folios</b><button class="btn" id="foMinus" type="button" title="Retirer le dernier folio">−</button><span id="foN"></span><button class="btn" id="foPlus" type="button" title="Ajouter un folio">+</button><span class="fo-sep"></span><button class="btn" id="foOr" type="button" title="Basculer entre portrait et paysage (A4)">Paysage</button>Col.<button class="btn" id="foCm" type="button" title="Retirer une colonne (sur tous les folios)">−</button><span id="foC"></span><button class="btn" id="foCp" type="button" title="Ajouter une colonne (sur tous les folios)">+</button>Lig.<button class="btn" id="foRm" type="button" title="Retirer une ligne (sur tous les folios)">−</button><span id="foR"></span><button class="btn" id="foRp" type="button" title="Ajouter une ligne (sur tous les folios)">+</button><input id="foTitle" maxlength="70" placeholder="Titre du dessin" aria-label="Titre du dessin"><button class="btn ghost" id="foOff" type="button" title="Quitter les folios">Quitter</button></div>
+      <div class="card" id="foBar" hidden><button class="btn" id="foMin" type="button" title="Réduire / agrandir cet onglet" aria-expanded="true">–</button><b>Folios</b><button class="btn" id="foMinus" type="button" title="Retirer le dernier folio">−</button><span id="foN"></span><button class="btn" id="foPlus" type="button" title="Ajouter un folio">+</button><span class="fo-sep"></span><button class="btn" id="foOr" type="button" title="Basculer entre portrait et paysage (A4)">Paysage</button><span>Col.</span><button class="btn" id="foCm" type="button" title="Retirer une colonne (sur tous les folios)">−</button><span id="foC"></span><button class="btn" id="foCp" type="button" title="Ajouter une colonne (sur tous les folios)">+</button><span>Lig.</span><button class="btn" id="foRm" type="button" title="Retirer une ligne (sur tous les folios)">−</button><span id="foR"></span><button class="btn" id="foRp" type="button" title="Ajouter une ligne (sur tous les folios)">+</button><input id="foTitle" maxlength="70" placeholder="Titre du dessin" aria-label="Titre du dessin"><button class="btn ghost" id="foOff" type="button" title="Quitter les folios">Quitter</button></div>
       <div class="card zoomer">
         <button id="zIn" title="Zoomer">+</button><button id="zOut" title="Dézoomer">−</button><button id="zFit" title="Tout afficher" style="font-size:14px">⤢</button>
       </div>
@@ -2462,7 +2464,7 @@ function textSVG(c){
   if(!t.noLabel && c.label !== undefined && !(t.valve && (t.valve.a === 'sol' || t.valve.a === 'roller'))){
     const [lx, ly] = t.labelAt || [-40, 0];
     const fo = !!S.fo && (foMaster(c) || !!t.contact);
-    const [x, y] = up(fo ? lx - 6 : lx, ly);
+    const [x, y] = up(fo ? (t.labelAt ? lx - 6 : t.contact ? -24 : foOwn(c) ? -40 : -34) : lx, ly);
     const orphan = t.contact && (S.fo ? !foMasterOf(c) : (!c.label || !actMapBuild().m[c.label]));
     s += `<text class="lbl${fo ? ' fo' : ''}${orphan ? (S.fo ? ' unl' : ' orphan') : ''}" x="${x}" y="${y + 4}">${esc(c.label || '?')}</text>`;
   }
@@ -2476,7 +2478,7 @@ function textSVG(c){
   }
   if(mode === 'sim' && t.coil){ const rem = remaining(c, r); if(rem != null){ const [x, y] = up(30, 4); s += `<text class="timer" x="${x - 6}" y="${y}">${rem.toFixed(1)} s</text>`; } }
   if(mode === 'sim' && t.multi && r.mode){ const [mx, my] = t.modeAt || [0, 68]; const [x, y] = up(mx, my); s += `<text class="timer" style="text-anchor:${t.modeAt ? 'start' : 'middle'}" x="${x}" y="${y}">${{Y:'Étoile', 'Δ':'Triangle', PV:'Petite vitesse', GV:'Grande vitesse'}[r.mode]}</text>`; }
-  if((t.coil || t.load) && c.u && c.u !== 230){ const [x, y] = up(t.coil ? 18 : 16, -22); s += `<text class="ptxt" x="${x}" y="${y}">${c.u} V</text>`; }
+  if((t.coil || t.load) && c.u && c.u !== 230){ const [x, y] = S.fo ? (t.coil ? up(-64, -24) : up(-14, 56)) : up(t.coil ? 18 : 16, -22); s += `<text class="ptxt" x="${x}" y="${y}">${c.u} V</text>`; }
   if(mode === 'edit' && TIMED.has(c.type)){ const [x, y] = up(30, 4); s += `<text class="ptxt" x="${x - 6}" y="${y}">${c.delay} s</text>`; }
   return s;
 }
@@ -3077,7 +3079,7 @@ const FO_L = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 /* appareils qui reçoivent un repère calculé d'après leur position (les moteurs, fins de course, vérins… gardent le leur : d'autres éléments s'y réfèrent) */
 const FO_TYPES = new Set(['bobine','bobineTON','bobineTOF','telerupteur','minuterie','thermal3','bpNO','bpNF','interrupteur','au','vaetvient','permutateur','interBip','interDouble','vaetvient2','vaetvientBip','disj','disj2','disj3','diff','diff4','fusible','lampe','voyant','sonnerie','fdcNO','fdcNF','moteur','motor6','dahlander','moteurDC','verinSE','verinDE','solenoide','vfd','vfdm','demp','transfo','transfo3','alim24','pont']);
 const FDCT = new Set(['fdcNO', 'fdcNF']);
-const FO_PINTXT = {disj: [[7, -29, '1'], [7, 35, '2']], disj2: [[-13, -29, '1'], [-13, 35, '2'], [27, -29, '3'], [27, 35, '4']]};
+const FO_PINTXT = {lampe: [[7, -29, 'X1'], [7, 35, 'X2']], voyant: [[7, -29, 'X1'], [7, 35, 'X2']], disj: [[7, -29, '1'], [7, 35, '2']], disj2: [[-13, -29, '1'], [-13, 35, '2'], [27, -29, '3'], [27, 35, '4']]};
 /* fins de course et capteurs : leur nom sert aussi aux vérins (A0, A1) ; s'il y a un vérin sur la page, ils gardent leur nom */
 const foSensor = c => FDCT.has(c.type) || !!T[c.type].prox;
 function foIs(c){ if(!(FO_TYPES.has(c.type) || (T[c.type].prox && T[c.type].prefix))) return false; return !(foSensor(c) && S.comps.some(x => { const v = T[x.type].valve; return v && (v.a === 'roller' || v.b === 'roller'); })); }
@@ -3112,14 +3114,23 @@ function foRank(c){
 }
 function foTerms(c){
   if(!S.fo) return null;
-  if(T[c.type].contact){ if(c.type === 'poles3') return null; const k = foRank(c); if(!k) return null; return c.type === 'contactNF' ? [k + '1', k + '2'] : [k + '3', k + '4']; }
+  if(T[c.type].contact){
+    if(c.type === 'poles3') return null;
+    /* bobines de contacteur/relais : bloc auxiliaire normalisé, fermetures 13-14, 33-34… et ouvertures 21-22, 41-42… quel que soit l'ordre de pose */
+    const m = foMasterOf(c);
+    if(m && T[m.type].coil && !foOwn(m)){
+      const nf = c.type === 'contactNF'; let i = 0;
+      for(const x of S.comps){ if(T[x.type].contact && x.type !== 'poles3' && x.lk === c.lk && (x.type === 'contactNF') === nf){ i++; if(x === c) break; } }
+      const k = nf ? 2 * i : 2 * i - 1; return nf ? [k + '1', k + '2'] : [k + '3', k + '4'];
+    }
+    const k = foRank(c); if(!k) return null; return c.type === 'contactNF' ? [k + '1', k + '2'] : [k + '3', k + '4']; }
   const o = foMaster(c) && foOwn(c); return o ? (o === 'nf' ? ['11', '12'] : ['13', '14']) : null;
 }
 function foXref(c){
   if(!S.fo || !foLinkable(c)) return [];
   const out = [];
-  S.comps.forEach(x => { if(!T[x.type].contact || x.lk !== c.id) return; const a = foAddr(x), tm = foTerms(x); out.push((x.type === 'poles3' ? 'puiss.' : tm ? tm[0] + '-' + tm[1] : '?') + '  ' + a.f + '/' + a.col + a.row); });
-  return out.slice(0, 8);
+  S.comps.forEach(x => { if(!T[x.type].contact || x.lk !== c.id) return; const a = foAddr(x), tm = foTerms(x); out.push([x.type === 'poles3' ? 0 : tm ? +tm[0] : 999, (x.type === 'poles3' ? 'puiss.' : tm ? tm[0] + '-' + tm[1] : '?') + '  ' + a.f + '/' + a.col + a.row]); });
+  return out.sort((p, q) => p[0] - q[0]).map(p => p[1]).slice(0, 8);
 }
 function foRel(c){
   if(!S.fo || !sel || sel.k !== 'c' || sel.id === c.id) return false;
@@ -3219,8 +3230,10 @@ function renderFoBar(){
   $('#foOr').textContent = foPort() ? 'Portrait' : 'Paysage';
   $('#foC').textContent = foCols(); $('#foR').textContent = foRows();
   const t = $('#foTitle'); if(document.activeElement !== t) t.value = S.fo.title || '';
+  b.classList.toggle('min', foMin); const mb = $('#foMin'); mb.textContent = foMin ? '+' : '–'; mb.setAttribute('aria-expanded', foMin ? 'false' : 'true');
   document.documentElement.style.setProperty('--fobh', (b.offsetHeight + 20) + 'px');
 }
+let foMin = false;
 /* folios disponibles : page libre, ou défi de câblage dont la solution est connue (la vérification compare alors la structure et les liens, pas les noms) */
 function foEligible(){
   if(S.sv || S.plan || S.dep || S.comps.some(c => c.type === 'pupitre')) return false;
@@ -3313,6 +3326,7 @@ $('#foOr').onclick = () => {
 $('#foCp').onclick = () => foResize(1, 0); $('#foCm').onclick = () => foResize(-1, 0);
 $('#foRp').onclick = () => foResize(0, 1); $('#foRm').onclick = () => foResize(0, -1);
 window.addEventListener('resize', () => { if(S.fo) renderFoBar(); });
+$('#foMin').onclick = () => { foMin = !foMin; renderFoBar(); };
 $('#foOff').onclick = () => $('#btnFolio').onclick();
 $('#foTitle').oninput = e => { if(S.fo){ S.fo.title = e.target.value; save(); gB.innerHTML = (S.sv ? svBG() : planBG()) + foBG(); } };
 
@@ -4930,7 +4944,7 @@ exBody.addEventListener('click', e => {
 
 /* ---------- persistence & sharing ---------- */
 const STORE = 'banc-cablage-v1';
-const APP_VERSION = '9.34';
+const APP_VERSION = '9.36';
 function save(){ wsSet(STORE, JSON.stringify({S, consigne, v: APP_VERSION})); }
 function restore(){ try{ const d = JSON.parse(wsGet(STORE) || 'null'); if(d && d.S && Array.isArray(d.S.comps) && d.S.comps.length){ S = d.S; consigne = d.consigne || null;
       if(consigne && consigne.kind === 'ex' && EDITION !== 'prof'){ S = {comps:[], wires:[], next:d.S.next || 1}; consigne = null; return false; }
@@ -4972,7 +4986,7 @@ $('#btnClear').onclick = () => {
 $('#btnEx').onclick = () => { renderExList(); $('#mEx').hidden = false; };
 $('#btnHelp').onclick = () => { $('#mHelp').hidden = false; };
 const HIST = [
-  {v:'9.34', d:'29 novembre 2026', t:'Folios et repères automatiques', l:['Nouveau bouton « Folios » : le dessin se fait sur des folios avec cartouche (titre, nom de l’élève, date, numéro de folio), colonnes et lignes comme dans QElectroTech.', 'Le repère des appareils se calcule d’après leur position : tiret, folio, classe, colonne, ligne (par exemple -2KM3E). Il change quand on déplace l’appareil.', 'Un contact est lié à son organe (bobine, bouton…) et reprend son repère ; ses bornes se numérotent 13/14, 11/12, 23/24… ; son emplacement s’affiche sous l’organe.', 'Un contact non lié reste orange ; en sélectionnant un élément, tous ceux qui lui sont liés s’éclairent en bleu.', 'Les folios s’utilisent aussi dans les défis de câblage : chaque appareil garde le nom de la consigne (S1, KM1…) en plus de son repère, et la vérification du défi reste la même.', 'Fins de course, capteurs et moteurs reçoivent un repère par position ; la bande, la porte et le monte-charge les retrouvent grâce à un lien choisi dans une liste ; un contact peut être lié à un fin de course.']},
+  {v:'9.36', d:'30 novembre 2026', t:'Folios et repères automatiques', l:['Nouveau bouton « Folios » : le dessin se fait sur des folios avec cartouche (titre, nom de l’élève, date, numéro de folio), colonnes et lignes comme dans QElectroTech.', 'Le repère des appareils se calcule d’après leur position : tiret, folio, classe, colonne, ligne (par exemple -2KM3E). Il change quand on déplace l’appareil.', 'Un contact est lié à son organe (bobine, bouton…) et reprend son repère ; ses bornes se numérotent 13/14, 11/12, 23/24… ; son emplacement s’affiche sous l’organe.', 'Un contact non lié reste orange ; en sélectionnant un élément, tous ceux qui lui sont liés s’éclairent en bleu.', 'Les folios s’utilisent aussi dans les défis de câblage : chaque appareil garde le nom de la consigne (S1, KM1…) en plus de son repère, et la vérification du défi reste la même.', 'Fins de course, capteurs et moteurs reçoivent un repère par position ; la bande, la porte et le monte-charge les retrouvent grâce à un lien choisi dans une liste ; un contact peut être lié à un fin de course.']},
   {v:'9.26', d:'26 novembre 2026', t:'Schéma dans le rapport de TP', l:['Ouvert depuis un rapport de TP de la Plateforme technique, la capture propose « Joindre au rapport de TP » : le schéma s’ajoute aux annexes du rapport de l’élève.']},
   {v:'9.25', d:'23 novembre 2026', t:'Dans la Plateforme technique', l:['Le Banc peut s’ouvrir à l’intérieur de la plateforme de l’école, sans nouvel onglet ni nouvelle connexion.', 'Un chapitre de la plateforme peut ouvrir directement un défi précis ; quand l’élève le réussit, il est coché dans son cours.']},
   {v:'9.24', d:'19 novembre 2026', t:'Gestion des comptes plus claire', l:['Pendant un enregistrement (retirer un accès, autoriser, changer une classe…), la liste indique « Enregistrement en cours… » et ne réagit plus aux clics, puis confirme ce qui a été fait.']},
