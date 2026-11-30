@@ -322,6 +322,7 @@ button{cursor:pointer}
 .rep.unl{stroke:#e8590c;fill:#fff1e6}
 .rept{font-size:11px;text-anchor:start}
 .rept.unl{fill:#e8590c}
+.wh{fill:#fff;stroke:var(--accent,#d9520c);stroke-width:1.6;opacity:.95}
 .rbrect{fill:rgba(10,110,200,.08);stroke:#0a6ec8;stroke-width:1.5;stroke-dasharray:6 4}
 .sym.msel .selbox{stroke:#0a6ec8;stroke-width:1.5;stroke-dasharray:5 4;fill:rgba(10,110,200,.07)}
 .sym.sel .selbox{stroke:var(--accent);stroke-width:1.5;stroke-dasharray:5 4;fill:rgba(217,82,12,.06)}
@@ -3477,8 +3478,38 @@ function render(){
   gT.innerHTML = S.comps.map(textSVG).join('');
   renderOverlay(); renderPanels(); renderFoBar();
 }
+/* tracé d'un fil sélectionné : une poignée au milieu de chaque tronçon, on la glisse pour déplacer le tronçon */
+function wireSegs(wr){
+  const V = ptsOf(wr), out = [];
+  for(let i = 0; i + 1 < V.length; i++){ const a = V[i], b = V[i + 1]; if(Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < 10) continue; out.push({i, h: a.y === b.y, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2}); }
+  return out;
+}
+function wireMove(wr, V0, i, nx, ny){
+  const h = V0[i].y === V0[i + 1].y; let V = V0.map(p => ({x: p.x, y: p.y}));
+  const mv = p => { if(h) p.y = ny; else p.x = nx; };
+  const last = V.length - 1;
+  const A = V[i], B = V[i + 1];
+  const ins = [];
+  if(i === 0) ins.push('a'); else mv(A);
+  if(i + 1 === last) ins.push('b'); else mv(B);
+  const out = [];
+  V.forEach((p, k) => {
+    if(k === i && ins.includes('a')){ out.push(p); const q = {x: p.x, y: p.y}; mv(q); out.push(q); }
+    else if(k === i + 1 && ins.includes('b')){ const q = {x: p.x, y: p.y}; mv(q); out.push(q); out.push(p); }
+    else out.push(p);
+  });
+  /* nettoyage : doublons et points alignés */
+  const c = [];
+  out.forEach(p => { const q = c[c.length - 1]; if(!q || q.x !== p.x || q.y !== p.y) c.push(p); });
+  for(let k = c.length - 2; k > 0; k--){ const a = c[k - 1], m = c[k], b = c[k + 1]; if((a.x === m.x && m.x === b.x) || (a.y === m.y && m.y === b.y)) c.splice(k, 1); }
+  return c.slice(1, -1);
+}
 function renderOverlay(){
   let o = '';
+  if(mode === 'edit' && sel && sel.k === 'w' && !S.plan && !S.sv && !wiring){
+    const wr = S.wires.find(x => x.id === sel.id);
+    if(wr && !wr.virt){ const r = 7 / view.s; wireSegs(wr).forEach(g => { o += `<rect class="wh" data-wh="${g.i}" x="${g.x - r}" y="${g.y - r}" width="${2 * r}" height="${2 * r}" rx="${r / 3}" style="cursor:${g.h ? 'ns-resize' : 'ew-resize'}"/>`; }); }
+  }
   if(rb) o += `<rect class="rbrect" x="${Math.min(rb.x0, rb.x1)}" y="${Math.min(rb.y0, rb.y1)}" width="${Math.abs(rb.x1 - rb.x0)}" height="${Math.abs(rb.y1 - rb.y0)}"/>`;
   if(wiring){
     const a = byId(wiring.a.c);
@@ -3616,6 +3647,7 @@ function propsHTML(c){
 }
 function wireHTML(wr){ return `<div class="t"><b>${S.plan ? 'Conducteur' : 'Fil'}</b><span>${S.plan ? PCOLS.find(x => x[0] === (wr.col || 'brun'))[2] : 'conducteur'}</span></div>` +
   (S.plan && wr ? `<div class="pcols">${PCOLS.map(([k, col, n]) => `<button class="pcol${(wr.col || 'brun') === k ? ' on' : ''}" data-wcol="${k}"><i style="background:${k === 'vj' ? 'repeating-linear-gradient(135deg,#2f9e44 0 5px,#e0b500 5px 10px)' : col}"></i>${n}</button>`).join('')}</div>` : '') +
+  (!S.plan ? `<p class="help">Glisse les petits carrés pour déplacer un tronçon du fil.</p><div class="row"><button class="btn" id="pWReset">Retracer automatiquement</button></div>` : '') +
   `<div class="row"><button class="btn" id="pDel">Supprimer ${S.plan ? 'le conducteur' : 'le fil'}</button></div>`; }
 function bindProps(c, wr){
   const L = $('#pLabel'); if(L) L.onchange = () => { snap(); if(S.fo && L.tagName === 'SELECT') foSetLink(c, 'label', L.value); else { c.label = L.value.trim().toUpperCase(); rememberLabel(c); } changed(); };
@@ -3661,6 +3693,7 @@ function bindProps(c, wr){
   [['pTu','tu'],['pTd','td']].forEach(([id, f]) => { const e = $('#' + id); if(e) e.onchange = () => { snap(); const v = Number(e.value); c[f] = Number.isFinite(v) ? Math.max(0, Math.min(60, v)) : undefined; changed(); }; });
   const R = $('#pRot'); if(R) R.onclick = () => rotateSel();
   if(wr) document.querySelectorAll('[data-wcol]').forEach(b => b.onclick = () => { snap(); wr.col = b.dataset.wcol; PCOL = wr.col; BADW.delete(wr.id); changed(); });
+  const WRS = $('#pWReset'); if(WRS) WRS.onclick = () => { snap(); wr.pts = []; changed(); };
   $('#pDel').onclick = () => deleteSel();
 }
 
@@ -3759,6 +3792,8 @@ svg.addEventListener('pointerdown', e => {
   const t = e.target;
   const pinEl = t.closest('[data-pin]'), cEl = t.closest('[data-c]'), wEl = t.closest('[data-w]');
   const wp = toWorld(e.clientX, e.clientY);
+  const whEl = t.closest('[data-wh]');
+  if(whEl && mode === 'edit' && sel && sel.k === 'w'){ const wr0 = S.wires.find(x => x.id === sel.id); if(wr0){ down = {x: e.clientX, y: e.clientY, wp, wh: +whEl.dataset.wh, V0: ptsOf(wr0).map(p => ({x: p.x, y: p.y})), moved:false, view:{...view}}; return; } }
   const prEl = t.closest('[data-probe]');
   if(prEl){ const [pcid, pi] = prEl.dataset.probe.split(':'), pc = byId(pcid);
     if(pc){ const P = mmTip(pc, +pi); down = {x: e.clientX, y: e.clientY, wp, probe:{cid: pcid, i: +pi, ox: P.x - wp.x, oy: P.y - wp.y}, moved:false, view:{...view}}; return; } }
@@ -3789,6 +3824,14 @@ svg.addEventListener('pointermove', e => {
     if(pc && (down.moved || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 3)){
       if(!down.moved && mode === 'edit') snap();
       down.moved = true; PDRAG = true; pc.pr = pc.pr || [{}, {}]; pc.pr[down.probe.i] = {k:null, x: w.x + down.probe.ox, y: w.y + down.probe.oy}; render();
+    }
+    return;
+  }
+  if(down && down.wh != null){
+    if(!down.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4){ down.moved = true; snap(); }
+    if(down.moved){
+      const wr = sel && sel.k === 'w' && S.wires.find(x => x.id === sel.id);
+      if(wr){ const q = foClampP(snapV(w.x), snapV(w.y)); wr.pts = wireMove(wr, down.V0, down.wh, q.x, q.y); render(); }
     }
     return;
   }
@@ -3836,6 +3879,7 @@ function endPointer(e){
   if(!down) return;
   const d = down; down = null;
   if(d.probe){ PDRAG = false; mmDrop(d.probe, d.moved); return; }
+  if(d.wh != null){ if(d.moved) save(); render(); return; }
   if(d.cancel) return;
   if(d.meter && !d.moved && !d.drag){ meterClick(byId(d.cid), d.wp); return; }
   if(d.rb){
@@ -5088,7 +5132,7 @@ exBody.addEventListener('click', e => {
 
 /* ---------- persistence & sharing ---------- */
 const STORE = 'banc-cablage-v1';
-const APP_VERSION = '9.42';
+const APP_VERSION = '9.43';
 function save(){ wsSet(STORE, JSON.stringify({S, consigne, v: APP_VERSION})); }
 function restore(){ try{ const d = JSON.parse(wsGet(STORE) || 'null'); if(d && d.S && Array.isArray(d.S.comps) && d.S.comps.length){ S = d.S; consigne = d.consigne || null;
       if(consigne && consigne.kind === 'ex' && EDITION !== 'prof'){ S = {comps:[], wires:[], next:d.S.next || 1}; consigne = null; return false; }
@@ -5130,6 +5174,7 @@ $('#btnClear').onclick = () => {
 $('#btnEx').onclick = () => { renderExList(); $('#mEx').hidden = false; };
 $('#btnHelp').onclick = () => { $('#mHelp').hidden = false; };
 const HIST = [
+  {v:'9.43', d:'30 novembre 2026', t:'Tracé des fils modifiable', l:['Quand on sélectionne un fil, un petit carré apparaît au milieu de chaque tronçon : on le glisse pour déplacer le tronçon. Le bouton « Retracer automatiquement » remet le tracé d’origine.']},
   {v:'9.42', d:'30 novembre 2026', t:'Zones de texte', l:['Nouveau composant « Zone de texte » (groupe Câblage) : on le pose où on veut, on écrit dans le panneau de propriétés (énoncé d’un exercice, consignes…), on règle la largeur et la taille. Le texte passe à la ligne tout seul et reste dans le dessin exporté.']},
   {v:'9.41', d:'30 novembre 2026', t:'Folios partout hors bâtiment, reports libres, rotation à l’espace', l:['Tout ce qui n’est pas du bâtiment se dessine sur folio, aussi en mode prof.', 'Reports de folio : on en pose autant qu’on veut, puis on les relie deux à deux (bouton « Relier à un autre report » ou liste). Le repère s’écrit dans le prolongement de la flèche.', 'Barre d’espace : fait tourner l’appareil sélectionné ou en cours de pose (sans sélection, elle bascule toujours entre montage et simulation).']},
   {v:'9.40', d:'30 novembre 2026', t:'Reports de folio et épissures repérées', l:['Nouveau composant « Report de folio » (groupe Câblage) : on pose un report sur un folio, puis le report correspondant sur l’autre ; ils se relient tout seuls et forment un seul fil. Chaque flèche indique où se trouve l’autre (ex. → 2/3B).', 'En folio, les points de jonction deviennent des épissures avec un repère automatique (ex. -1X2A).']},
