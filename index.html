@@ -1747,7 +1747,9 @@ let mode = 'edit';
 let sel = null;            // {k:'c'|'w', id}
 let msel = new Set();      // sélection multiple (folios) : ids d'appareils
 let selTool = false;       // outil « Sélection » de la barre des folios
-let rb = null;             // rectangle de sélection en cours {x0,y0,x1,y1}
+let rb = null;
+let placeRot = 0;          // rotation de l'appareil en cours de pose (barre d'espace)
+let repLink = null;        // report en attente d'être relié à un autre             // rectangle de sélection en cours {x0,y0,x1,y1}
 let placing = null;        // type key
 let wiring = null;         // {a:{c,p}, pts:[]}
 let cursor = {x:0, y:0};
@@ -2473,7 +2475,10 @@ function textSVG(c){
   const t = T[c.type], r = RTV(c);
   let s = '';
   const up = (lx, ly) => { const [x, y] = rot(lx, ly, c.rot || 0); return [c.x + x, c.y + y]; };
-  if(c.type === 'report'){ const [x, y] = up(13, -14); s += `<text class="lbl fo rept${c.lk ? '' : ' unl'}" style="text-anchor:start" x="${x}" y="${y}">${esc(reportTxt(c))}</text>`; }
+  if(c.type === 'report'){
+    const [x, y] = up(0, -38), ang = ((c.rot || 0) * 90 + 270) % 360, flip = ang === 180;
+    s += `<text class="lbl fo rept${c.lk ? '' : ' unl'}" style="text-anchor:${flip ? 'end' : 'start'}" dy=".35em" transform="translate(${x} ${y}) rotate(${flip ? 0 : ang})">${esc(reportTxt(c))}</text>`;
+  }
   if(c.type === 'jonction' && S.fo && !c.wago && c.label){ const [x, y] = up(8, -7); s += `<text class="lbl fo" x="${x}" y="${y}">${esc(c.label)}</text>`; }
   if(!t.noLabel && c.label !== undefined && !(t.valve && (t.valve.a === 'sol' || t.valve.a === 'roller'))){
     const [lx, ly] = t.labelAt || [-40, 0];
@@ -3181,8 +3186,9 @@ function foCarrierHTML(c, h){
   });
 }
 function foSetLink(c, f, id){ c.ln = c.ln || {}; if(id) c.ln[f] = id; else { delete c.ln[f]; c[f] = ''; } }
-/* filière électrotechnique, côté élève : le dessin se fait toujours sur folio (le bâtiment reste libre) */
-const foForced = () => EDITION === 'eleve' && FIL === 'elec';
+/* tout ce qui n'est pas du bâtiment (élèves comme professeur) : le dessin se fait toujours sur folio */
+const foCtxBat = () => { const ex = consigne && EX[consigne.key]; return ex ? /bâtiment|3Q|Simulateur du local/i.test(ex.grp || '') : FIL === 'bat'; };
+const foForced = () => !foCtxBat();
 /* reports de folio : deux reports liés se comportent comme un fil invisible (conducteur « virt ») entre leurs bornes */
 function reportSync(){
   const R = S.comps.filter(c => c.type === 'report');
@@ -3203,7 +3209,7 @@ function foPropsReport(c){
   const L = S.comps.filter(x => x.type === 'report' && x.id !== c.id && (!x.lk || x.lk === c.id));
   const name = x => { if(!S.fo) return x.id; const a = foAddr(x); return 'folio ' + a.f + ', colonne ' + a.col + ', ligne ' + a.row; };
   return `<label>Report relié à<select id="pRep"><option value="">— non relié —</option>${L.map(x => `<option value="${x.id}"${c.lk === x.id ? ' selected' : ''}>${esc(name(x))}</option>`).join('')}</select></label>` +
-    (c.lk ? `<p class="help">Les deux reports forment un seul fil : le courant passe de l’un à l’autre. La flèche indique où se trouve l’autre extrémité.</p>` : '<p class="help">Pose un second report sur l’autre folio : il se relie tout seul à celui-ci. Tu peux aussi choisir ici le report correspondant.</p>');
+    `<div class="row"><button class="btn" id="pRepGo">${repLink === c.id ? 'Touche maintenant l’autre report…' : 'Relier à un autre report'}</button></div>` + (c.lk ? `<p class="help">Les deux reports forment un seul fil : le courant passe de l’un à l’autre. La flèche indique où se trouve l’autre extrémité.</p>` : '<p class="help">Pose tous les reports que tu veux, puis relie-les deux à deux : touche « Relier à un autre report » puis le report correspondant, ou choisis-le dans la liste.</p>');
 }
 function folioSync(){
   reportSync();
@@ -3456,7 +3462,7 @@ function renderOverlay(){
     if(a){ const pts = expand([pinPos(a, wiring.a.p), ...wiring.pts, {x: snapV(cursor.x), y: snapV(cursor.y)}]); o += `<polyline class="rubber" points="${pts.map(p => p.x + ',' + p.y).join(' ')}"/>`; }
   }
   if(placing && cursor.has){
-    const gq = foClampP(snapV(cursor.x), snapV(cursor.y)), c = {id:'ghost', type:placing, x:gq.x, y:gq.y, rot:0, label:'', on:false, color:'vert', delay:T[placing].delay};
+    const gq = foClampP(snapV(cursor.x), snapV(cursor.y)), c = {id:'ghost', type:placing, x:gq.x, y:gq.y, rot:placeRot, label:'', on:false, color:'vert', delay:T[placing].delay};
     const saved = mode; o += compSVG(c, ' ghostc');
   }
   gO.innerHTML = o;
@@ -3589,6 +3595,7 @@ function wireHTML(wr){ return `<div class="t"><b>${S.plan ? 'Conducteur' : 'Fil'
   `<div class="row"><button class="btn" id="pDel">Supprimer ${S.plan ? 'le conducteur' : 'le fil'}</button></div>`; }
 function bindProps(c, wr){
   const L = $('#pLabel'); if(L) L.onchange = () => { snap(); if(S.fo && L.tagName === 'SELECT') foSetLink(c, 'label', L.value); else { c.label = L.value.trim().toUpperCase(); rememberLabel(c); } changed(); };
+  const PGO = $('#pRepGo'); if(PGO) PGO.onclick = () => { repLink = repLink === c.id ? null : c.id; if(repLink) flash('Touche l’autre report (fais défiler jusqu’à lui si besoin).'); renderPanels(); };
   const PRP = $('#pRep'); if(PRP) PRP.onchange = () => { snap(); const old = c.lk && byId(c.lk); if(old) old.lk = ''; c.lk = PRP.value; const q = PRP.value && byId(PRP.value); if(q){ const o2 = q.lk && byId(q.lk); if(o2 && o2 !== c) o2.lk = ''; q.lk = c.id; } changed(); };
   const LK = $('#pLk'); if(LK) LK.onchange = () => { snap(); if(LK.value) c.lk = LK.value; else delete c.lk; changed(); };
   const RL = $('#pRl'); if(RL) RL.onchange = () => { snap(); c.rl = RL.value.trim().toUpperCase(); changed(); };
@@ -3680,7 +3687,7 @@ function deleteSel(){
   else S.wires = S.wires.filter(w => w.id !== sel.id);
   sel = null; changed();
 }
-function cancelAction(){ wiring = null; placing = null; msel = new Set(); rb = null; document.querySelectorAll('.pitem.on').forEach(e => e.classList.remove('on')); render(); }
+function cancelAction(){ wiring = null; placing = null; msel = new Set(); rb = null; placeRot = 0; repLink = null; document.querySelectorAll('.pitem.on').forEach(e => e.classList.remove('on')); render(); }
 function addWire(a, b, pts){ S.wires.push(Object.assign({id: 'w' + (S.next++), a, b, pts: S.plan ? [] : (pts || [])}, S.plan ? {col: PCOL} : {})); }
 
 function splitWireAt(w, P){
@@ -3835,6 +3842,13 @@ const clampS = s => Math.min(3, Math.max(0.3, s));
 
 function editClick(d){
   if(msel.size){ msel = new Set(); }
+  if(d.cid && repLink){
+    const a = byId(repLink), b = byId(d.cid);
+    if(a && b && b.type === 'report' && b !== a){
+      snap(); [a.lk, b.lk].forEach(id => { const o = id && byId(id); if(o) o.lk = ''; }); a.lk = b.id; b.lk = a.id; repLink = null; sel = {k:'c', id:a.id}; changed(); flash('Les deux reports sont reliés.'); return;
+    }
+    repLink = null;
+  }
   if(placing && S.sv && placing !== 'multimetre' && !(S.svFree && T[placing].group === 'sv')){ flash('Sur le simulateur, les appareils sont déjà en place : tire seulement les cordons.'); cancelAction(); return; }
   if(placing === 'wago'){
     if(!S.plan){ cancelAction(); return; }
@@ -3848,14 +3862,11 @@ function editClick(d){
       cancelAction(); flash(`Version d’essai : ${ESSAI_MAX} composants au maximum en dessin libre. Le code de licence du professeur lève cette limite.`); return;
     }
     snap();
-    const c = newComp(placing, snapV(d.wp.x), snapV(d.wp.y));
+    const c = newComp(placing, snapV(d.wp.x), snapV(d.wp.y)); c.rot = placeRot;
     if(S.fo){ const q = foClampC(c, c.x, c.y); c.x = q.x; c.y = q.y; }
     if(c.type === 'report'){
       if(!S.fo){ cancelAction(); flash('Les reports de folio s’utilisent sur un folio.'); return; }
-      c.lk = ''; const o = S.comps.find(x => x.type === 'report' && !x.lk);
-      S.comps.push(c);
-      if(o){ o.lk = c.id; c.lk = o.id; sel = {k:'c', id:c.id}; changed(); placing = null; document.querySelectorAll('.pitem.on').forEach(e => e.classList.remove('on')); flash('Les deux reports sont reliés : le fil continue d’un folio à l’autre.'); render(); return; }
-      sel = {k:'c', id:c.id}; changed(); flash('Report posé. Pose maintenant le report correspondant sur l’autre folio : il se reliera tout seul.'); return;
+      c.lk = ''; S.comps.push(c); sel = {k:'c', id:c.id}; changed(); return;
     }
     if(S.sv) c.mob = true;
     S.comps.push(c); rememberLabel(c); sel = {k:'c', id:c.id};
@@ -4379,6 +4390,7 @@ palette.addEventListener('click', e => {
   if(S.dep) return;
   document.querySelectorAll('.pitem.on').forEach(x => x.classList.remove('on'));
   if(placing === k){ placing = null; render(); return; }
+  if(placing !== k) placeRot = 0;
   placing = k; wiring = null; sel = null; b.classList.add('on');
   palette.classList.remove('open');
   render();
@@ -5049,7 +5061,7 @@ exBody.addEventListener('click', e => {
 
 /* ---------- persistence & sharing ---------- */
 const STORE = 'banc-cablage-v1';
-const APP_VERSION = '9.40';
+const APP_VERSION = '9.41';
 function save(){ wsSet(STORE, JSON.stringify({S, consigne, v: APP_VERSION})); }
 function restore(){ try{ const d = JSON.parse(wsGet(STORE) || 'null'); if(d && d.S && Array.isArray(d.S.comps) && d.S.comps.length){ S = d.S; consigne = d.consigne || null;
       if(consigne && consigne.kind === 'ex' && EDITION !== 'prof'){ S = {comps:[], wires:[], next:d.S.next || 1}; consigne = null; return false; }
@@ -5091,6 +5103,7 @@ $('#btnClear').onclick = () => {
 $('#btnEx').onclick = () => { renderExList(); $('#mEx').hidden = false; };
 $('#btnHelp').onclick = () => { $('#mHelp').hidden = false; };
 const HIST = [
+  {v:'9.41', d:'30 novembre 2026', t:'Folios partout hors bâtiment, reports libres, rotation à l’espace', l:['Tout ce qui n’est pas du bâtiment se dessine sur folio, aussi en mode prof.', 'Reports de folio : on en pose autant qu’on veut, puis on les relie deux à deux (bouton « Relier à un autre report » ou liste). Le repère s’écrit dans le prolongement de la flèche.', 'Barre d’espace : fait tourner l’appareil sélectionné ou en cours de pose (sans sélection, elle bascule toujours entre montage et simulation).']},
   {v:'9.40', d:'30 novembre 2026', t:'Reports de folio et épissures repérées', l:['Nouveau composant « Report de folio » (groupe Câblage) : on pose un report sur un folio, puis le report correspondant sur l’autre ; ils se relient tout seuls et forment un seul fil. Chaque flèche indique où se trouve l’autre (ex. → 2/3B).', 'En folio, les points de jonction deviennent des épissures avec un repère automatique (ex. -1X2A).']},
   {v:'9.39', d:'30 novembre 2026', t:'Sélection de groupe sur les folios', l:['Bouton « Sélection » (ou Maj + glisser) : on entoure plusieurs appareils, ils sont sélectionnés avec leurs fils, puis on les déplace ensemble, même sur un autre folio. Maj + clic ajoute ou retire un appareil. Suppr supprime le groupe.']},
   {v:'9.38', d:'30 novembre 2026', t:'Folios obligatoires en électrotechnique', l:['Pour les élèves de la filière électrotechnique, le dessin se fait toujours sur folio : le bouton « Folios » disparaît et on ne peut plus poser ni déplacer d’appareil ou de point de fil en dehors d’une page.', 'La filière bâtiment reste inchangée.']},
@@ -5199,6 +5212,12 @@ document.addEventListener('keydown', e => {
   if(e.key === 'Escape'){ document.querySelectorAll('.modal').forEach(m => { if(!(m.id === 'mFil' && !FIL)) m.hidden = true; }); cancelAction(); if(LP){ LP.tool = null; LP.from = null; renderLogo(); } return; }
   if(e.code === 'Space' || e.key === ' '){
     if(e.ctrlKey || e.metaKey || e.altKey || [...document.querySelectorAll('.modal')].some(m => !m.hidden)) return;
+    if(mode === 'edit' && (placing || (sel && sel.k === 'c' && !S.sv))){
+      e.preventDefault(); if(e.repeat) return;
+      if(document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+      if(placing){ placeRot = (placeRot + 1) % 4; renderOverlay(); } else rotateSel();
+      return;
+    }
     e.preventDefault();
     if(e.repeat) return;
     if(document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
