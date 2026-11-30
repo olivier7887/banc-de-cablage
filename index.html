@@ -314,10 +314,15 @@ button{cursor:pointer}
 .sym .mtxt{font-size:17px}
 .sym .mtxt.s{font-size:12px}
 .sym .stxt{font-size:14px;letter-spacing:.04em}
+.txtz{fill:rgba(255,255,255,.55);stroke:#aeb6bd;stroke-width:1;stroke-dasharray:5 3}
+.txtl{stroke:#8a949c;stroke-width:3;stroke-linecap:round;fill:none}
+.txtt{fill:#1b1b1b;font-family:system-ui,-apple-system,sans-serif}
+.txtt.empty{fill:#9aa3ab;font-style:italic}
 .rep{fill:#fff;stroke:var(--ink,#1b1b1b);stroke-width:1.8}
 .rep.unl{stroke:#e8590c;fill:#fff1e6}
 .rept{font-size:11px;text-anchor:start}
 .rept.unl{fill:#e8590c}
+.wh{fill:#fff;stroke:var(--accent,#d9520c);stroke-width:1.6;opacity:.95}
 .rbrect{fill:rgba(10,110,200,.08);stroke:#0a6ec8;stroke-width:1.5;stroke-dasharray:6 4}
 .sym.msel .selbox{stroke:#0a6ec8;stroke-width:1.5;stroke-dasharray:5 4;fill:rgba(10,110,200,.07)}
 .sym.sel .selbox{stroke:var(--accent);stroke-width:1.5;stroke-dasharray:5 4;fill:rgba(217,82,12,.06)}
@@ -835,7 +840,22 @@ const snapV = v => Math.round(v / G) * G;
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
 const VCOL = {vert:'#3fb950', rouge:'#e5534b', orange:'#f2a33a', jaune:'#f5d90a', bleu:'#3b82f6', blanc:'#f6f6f0'};
 
-const isJn = c => !!c && (c.type === 'jonction' || c.type === 'report');
+const isJn = c => !!c && (c.type === 'jonction' || c.type === 'report' || c.type === 'texte');
+/* zone de texte : retour à la ligne automatique selon la largeur */
+function txtLines(c){
+  const fs = c.fs || 14, per = Math.max(4, Math.floor(((c.w || 260) - 16) / (fs * 0.47))), out = [];
+  String(c.txt || '').split('\n').forEach(par => {
+    if(!par.trim()){ out.push(''); return; }
+    let cur = '';
+    par.split(' ').forEach(w => { while(w.length > per){ if(cur){ out.push(cur); cur = ''; } out.push(w.slice(0, per)); w = w.slice(per); } if(!cur) cur = w; else if((cur + ' ' + w).length <= per) cur += ' ' + w; else { out.push(cur); cur = w; } });
+    out.push(cur);
+  });
+  return out.length ? out : [''];
+}
+function txtDim(c){
+  const fs = c.fs || 14, n = (c.txt || '').trim() ? txtLines(c).length : 2;
+  return [c.w || 260, Math.max(36, Math.round(n * fs * 1.35) + 16)];
+}
 function rot(x, y, r){ for(let i = 0; i < r; i++){ const t = x; x = -y; y = t; } return [x, y]; }
 const ln = (x1,y1,x2,y2,c) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"${c ? ` class="${c}"` : ''}/>`;
 
@@ -1735,6 +1755,10 @@ const T = {
     draw:c=> c && c.wago ? wagoSVG() : `<circle r="4.5" class="dot"/>`},
   report:{name:'Report de folio', group:'cab', prefix:'', pins:[{x:0,y:0,n:''}], box:[-12,-34,24,36], noLabel:true,
     draw:c=> ln(0, 0, 0, -16) + `<path d="M-9 -16H9L0 -32Z" class="${c && c.lk ? 'rep' : 'rep unl'}"/>`},
+  texte:{name:'Zone de texte', group:'cab', prefix:'', pins:[], noLabel:true, box:c=> { const d = txtDim(c); return [0, 0, d[0], d[1]]; },
+    draw:c=> { if(c && c.id === 'ptexte') return `<rect x="0" y="0" width="64" height="40" rx="4" class="txtz"/><path d="M8 12h48M8 20h48M8 28h30" class="txtl"/>`;
+      const d = txtDim(c), fs = c.fs || 14, L = txtLines(c), empty = !(c.txt || '').trim();
+      return `<rect x="0" y="0" width="${d[0]}" height="${d[1]}" rx="4" class="txtz" style="fill:rgba(255,255,255,.55);stroke:#aeb6bd;stroke-width:1;stroke-dasharray:5 3"/><text class="txtt${empty ? ' empty' : ''}" style="font-size:${fs}px;text-anchor:start;font-weight:400">${(empty ? ['Zone de texte : écris ici l’énoncé…'] : L).map((l, i) => `<tspan x="8" y="${8 + fs + i * Math.round(fs * 1.35)}">${esc(l)}</tspan>`).join('')}</text>`; }},
   wago:{name:'Connecteur (type Wago)', group:'plan', prefix:'', pins:[{x:0,y:0,n:''}], box:[-22,-12,44,24], noLabel:true, draw:()=> wagoSVG()}
 };
 const GROUPS = [['alim','Alimentation & protection'],['man','Commande manuelle'],['rel','Contacteurs & relais'],['var','Variateurs & démarreurs'],['rec','Récepteurs'],['proc','Partie opérative'],['capt','Capteurs'],['auto','Automate'],['pneu','Pneumatique'],['mes','Mesure'],['cab','Câblage']];
@@ -3454,8 +3478,38 @@ function render(){
   gT.innerHTML = S.comps.map(textSVG).join('');
   renderOverlay(); renderPanels(); renderFoBar();
 }
+/* tracé d'un fil sélectionné : une poignée au milieu de chaque tronçon, on la glisse pour déplacer le tronçon */
+function wireSegs(wr){
+  const V = ptsOf(wr), out = [];
+  for(let i = 0; i + 1 < V.length; i++){ const a = V[i], b = V[i + 1]; if(Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < 10) continue; out.push({i, h: a.y === b.y, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2}); }
+  return out;
+}
+function wireMove(wr, V0, i, nx, ny){
+  const h = V0[i].y === V0[i + 1].y; let V = V0.map(p => ({x: p.x, y: p.y}));
+  const mv = p => { if(h) p.y = ny; else p.x = nx; };
+  const last = V.length - 1;
+  const A = V[i], B = V[i + 1];
+  const ins = [];
+  if(i === 0) ins.push('a'); else mv(A);
+  if(i + 1 === last) ins.push('b'); else mv(B);
+  const out = [];
+  V.forEach((p, k) => {
+    if(k === i && ins.includes('a')){ out.push(p); const q = {x: p.x, y: p.y}; mv(q); out.push(q); }
+    else if(k === i + 1 && ins.includes('b')){ const q = {x: p.x, y: p.y}; mv(q); out.push(q); out.push(p); }
+    else out.push(p);
+  });
+  /* nettoyage : doublons et points alignés */
+  const c = [];
+  out.forEach(p => { const q = c[c.length - 1]; if(!q || q.x !== p.x || q.y !== p.y) c.push(p); });
+  for(let k = c.length - 2; k > 0; k--){ const a = c[k - 1], m = c[k], b = c[k + 1]; if((a.x === m.x && m.x === b.x) || (a.y === m.y && m.y === b.y)) c.splice(k, 1); }
+  return c.slice(1, -1);
+}
 function renderOverlay(){
   let o = '';
+  if(mode === 'edit' && sel && sel.k === 'w' && !S.plan && !S.sv && !wiring){
+    const wr = S.wires.find(x => x.id === sel.id);
+    if(wr && !wr.virt){ const r = 7 / view.s; wireSegs(wr).forEach(g => { o += `<rect class="wh" data-wh="${g.i}" x="${g.x - r}" y="${g.y - r}" width="${2 * r}" height="${2 * r}" rx="${r / 3}" style="cursor:${g.h ? 'ns-resize' : 'ew-resize'}"/>`; }); }
+  }
   if(rb) o += `<rect class="rbrect" x="${Math.min(rb.x0, rb.x1)}" y="${Math.min(rb.y0, rb.y1)}" width="${Math.abs(rb.x1 - rb.x0)}" height="${Math.abs(rb.y1 - rb.y0)}"/>`;
   if(wiring){
     const a = byId(wiring.a.c);
@@ -3482,7 +3536,7 @@ function renderPanels(){
   const wr = sel && sel.k === 'w' ? S.wires.find(x => x.id === sel.id) : null;
   if(mode === 'edit' && (c || wr) && !wiring && !(S.sv && ((c && !c.mob) || (wr && wr.fix)))){
     propsEl.hidden = false;
-    const sig = JSON.stringify([sel, c && [c.label, c.delay, c.color, c.rot, c.inst, c.u, c.up, c.us, c.label2, c.s0, c.s1, c.motor, c.left, c.right, c.carter, c.leftFwd, c.out, c.fn, c.mat, c.model, c.cmd, c.ref, c.tu, c.td, c.n, c.lay, c.h, c.lk, c.rl, c.cls, c.ln, c.type === 'pupitre' ? PUPSEL : 0], wr && wr.col]);
+    const sig = JSON.stringify([sel, c && [c.label, c.delay, c.color, c.rot, c.inst, c.u, c.up, c.us, c.label2, c.s0, c.s1, c.motor, c.left, c.right, c.carter, c.leftFwd, c.out, c.fn, c.mat, c.model, c.cmd, c.ref, c.tu, c.td, c.n, c.lay, c.h, c.lk, c.rl, c.w, c.fs, c.cls, c.ln, c.type === 'pupitre' ? PUPSEL : 0], wr && wr.col]);
     if(propsEl.dataset.sig !== sig){ propsEl.dataset.sig = sig; propsEl.innerHTML = c ? propsHTML(c) : wireHTML(wr); bindProps(c, wr); }
   } else { propsEl.hidden = true; propsEl.dataset.sig = ''; }
   // sim panels
@@ -3511,6 +3565,7 @@ function propsHTML(c){
   const tn = c.wago ? 'Connecteur (type Wago)' : t.name;
   let h = `<div class="t"><b>${esc(c.label || tn)}</b><span>${esc(c.wago ? 'reçoit plusieurs conducteurs' : tn)}</span></div>`;
   if(c.type === 'report') h += foPropsReport(c);
+  if(c.type === 'texte') h += `<label>Texte<textarea id="pTxt" rows="6" style="width:100%;font:inherit">${esc(c.txt || '')}</textarea></label><div class="row"><button class="btn" id="pTxtW-">Moins large</button><button class="btn" id="pTxtW+">Plus large</button></div><label>Taille<select id="pTxtFs">${[[11,'Petite'],[14,'Normale'],[18,'Grande'],[24,'Très grande']].map(([v, n]) => `<option value="${v}"${(c.fs || 14) === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`;
   if(!t.noLabel){
     if(S.fo && t.contact) h += foPropsContact(c);
     else if(t.contact){
@@ -3592,9 +3647,13 @@ function propsHTML(c){
 }
 function wireHTML(wr){ return `<div class="t"><b>${S.plan ? 'Conducteur' : 'Fil'}</b><span>${S.plan ? PCOLS.find(x => x[0] === (wr.col || 'brun'))[2] : 'conducteur'}</span></div>` +
   (S.plan && wr ? `<div class="pcols">${PCOLS.map(([k, col, n]) => `<button class="pcol${(wr.col || 'brun') === k ? ' on' : ''}" data-wcol="${k}"><i style="background:${k === 'vj' ? 'repeating-linear-gradient(135deg,#2f9e44 0 5px,#e0b500 5px 10px)' : col}"></i>${n}</button>`).join('')}</div>` : '') +
+  (!S.plan ? `<p class="help">Glisse les petits carrés pour déplacer un tronçon du fil.</p><div class="row"><button class="btn" id="pWReset">Retracer automatiquement</button></div>` : '') +
   `<div class="row"><button class="btn" id="pDel">Supprimer ${S.plan ? 'le conducteur' : 'le fil'}</button></div>`; }
 function bindProps(c, wr){
   const L = $('#pLabel'); if(L) L.onchange = () => { snap(); if(S.fo && L.tagName === 'SELECT') foSetLink(c, 'label', L.value); else { c.label = L.value.trim().toUpperCase(); rememberLabel(c); } changed(); };
+  const TX = $('#pTxt'); if(TX){ TX.oninput = () => { c.txt = TX.value; save(); render(); }; TX.onchange = () => { snap(); changed(); }; }
+  const TW = (id, d) => { const b = $(id); if(b) b.onclick = () => { snap(); c.w = Math.max(80, Math.min(1200, (c.w || 260) + d)); changed(); }; }; TW('#pTxtW-', -40); TW('#pTxtW\\+', 40);
+  const TF = $('#pTxtFs'); if(TF) TF.onchange = () => { snap(); c.fs = +TF.value; changed(); };
   const PGO = $('#pRepGo'); if(PGO) PGO.onclick = () => { repLink = repLink === c.id ? null : c.id; if(repLink) flash('Touche l’autre report (fais défiler jusqu’à lui si besoin).'); renderPanels(); };
   const PRP = $('#pRep'); if(PRP) PRP.onchange = () => { snap(); const old = c.lk && byId(c.lk); if(old) old.lk = ''; c.lk = PRP.value; const q = PRP.value && byId(PRP.value); if(q){ const o2 = q.lk && byId(q.lk); if(o2 && o2 !== c) o2.lk = ''; q.lk = c.id; } changed(); };
   const LK = $('#pLk'); if(LK) LK.onchange = () => { snap(); if(LK.value) c.lk = LK.value; else delete c.lk; changed(); };
@@ -3634,6 +3693,7 @@ function bindProps(c, wr){
   [['pTu','tu'],['pTd','td']].forEach(([id, f]) => { const e = $('#' + id); if(e) e.onchange = () => { snap(); const v = Number(e.value); c[f] = Number.isFinite(v) ? Math.max(0, Math.min(60, v)) : undefined; changed(); }; });
   const R = $('#pRot'); if(R) R.onclick = () => rotateSel();
   if(wr) document.querySelectorAll('[data-wcol]').forEach(b => b.onclick = () => { snap(); wr.col = b.dataset.wcol; PCOL = wr.col; BADW.delete(wr.id); changed(); });
+  const WRS = $('#pWReset'); if(WRS) WRS.onclick = () => { snap(); wr.pts = []; changed(); };
   $('#pDel').onclick = () => deleteSel();
 }
 
@@ -3732,6 +3792,8 @@ svg.addEventListener('pointerdown', e => {
   const t = e.target;
   const pinEl = t.closest('[data-pin]'), cEl = t.closest('[data-c]'), wEl = t.closest('[data-w]');
   const wp = toWorld(e.clientX, e.clientY);
+  const whEl = t.closest('[data-wh]');
+  if(whEl && mode === 'edit' && sel && sel.k === 'w'){ const wr0 = S.wires.find(x => x.id === sel.id); if(wr0){ down = {x: e.clientX, y: e.clientY, wp, wh: +whEl.dataset.wh, V0: ptsOf(wr0).map(p => ({x: p.x, y: p.y})), moved:false, view:{...view}}; return; } }
   const prEl = t.closest('[data-probe]');
   if(prEl){ const [pcid, pi] = prEl.dataset.probe.split(':'), pc = byId(pcid);
     if(pc){ const P = mmTip(pc, +pi); down = {x: e.clientX, y: e.clientY, wp, probe:{cid: pcid, i: +pi, ox: P.x - wp.x, oy: P.y - wp.y}, moved:false, view:{...view}}; return; } }
@@ -3762,6 +3824,14 @@ svg.addEventListener('pointermove', e => {
     if(pc && (down.moved || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 3)){
       if(!down.moved && mode === 'edit') snap();
       down.moved = true; PDRAG = true; pc.pr = pc.pr || [{}, {}]; pc.pr[down.probe.i] = {k:null, x: w.x + down.probe.ox, y: w.y + down.probe.oy}; render();
+    }
+    return;
+  }
+  if(down && down.wh != null){
+    if(!down.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4){ down.moved = true; snap(); }
+    if(down.moved){
+      const wr = sel && sel.k === 'w' && S.wires.find(x => x.id === sel.id);
+      if(wr){ const q = foClampP(snapV(w.x), snapV(w.y)); wr.pts = wireMove(wr, down.V0, down.wh, q.x, q.y); render(); }
     }
     return;
   }
@@ -3809,6 +3879,7 @@ function endPointer(e){
   if(!down) return;
   const d = down; down = null;
   if(d.probe){ PDRAG = false; mmDrop(d.probe, d.moved); return; }
+  if(d.wh != null){ if(d.moved) save(); render(); return; }
   if(d.cancel) return;
   if(d.meter && !d.moved && !d.drag){ meterClick(byId(d.cid), d.wp); return; }
   if(d.rb){
@@ -4311,7 +4382,7 @@ const FILS = {bat:{n:'Électricité du bâtiment', s:'Bâtiment', d:'Allumages, 
     i:'<svg viewBox="0 0 56 56"><circle cx="28" cy="30" r="14"/><path d="M22 34v-8l6 6 6-6v8"/><path d="M28 8v8M10 30H4M52 30h-6"/></svg>'},
   all:{n:'Tout afficher', s:'Tout', d:'Réservé au mode prof : toutes les filières ensemble.', i:'<svg viewBox="0 0 56 56"><rect x="8" y="8" width="16" height="16" rx="3"/><rect x="32" y="8" width="16" height="16" rx="3"/><rect x="8" y="32" width="16" height="16" rx="3"/><rect x="32" y="32" width="16" height="16" rx="3"/></svg>'}};
 const BAT_ONLY = new Set(['vaetvient','permutateur','interBip','interDouble','vaetvient2','vaetvientBip','minuterie']);
-const BOTH = new Set(['prise','terre','source230','disj','disj2','fusible','diff','defaut','transfo','transfo3','interrupteur','bpNO','bpNF','bobine','contactNO','contactNF','telerupteur','lampe','voyant','sonnerie','jonction','bobineTON','bobineTOF','au','multimetre']);
+const BOTH = new Set(['texte','prise','terre','source230','disj','disj2','fusible','diff','defaut','transfo','transfo3','interrupteur','bpNO','bpNF','bobine','contactNO','contactNF','telerupteur','lampe','voyant','sonnerie','jonction','bobineTON','bobineTOF','au','multimetre']);
 let FIL = null;
 try{ FIL = localStorage.getItem(FILKEY); }catch(e){}
 if(!FILS[FIL]) FIL = null;
@@ -4634,7 +4705,7 @@ const SHORT = {prise:'prise de courant', terre:'barrette de terre', source230:'a
   solenoide:'bobine d’électrovanne', air:'source d’air', verinSE:'vérin simple effet', verinDE:'vérin double effet', v32m:'distributeur 3/2 à bouton', v32r:'distributeur 3/2 à galet', v32e:'électrovanne 3/2', v32p:'distributeur 3/2 piloté', v52m:'distributeur 5/2 à levier', v52e:'électrovanne 5/2 monostable', v52ee:'électrovanne 5/2 bistable', v52p:'distributeur 5/2 bistable piloté', ou:'cellule OU', et:'cellule ET', regul:'réducteur de débit',
   alim24:'alimentation 24 V continu', capInd:'détecteur inductif', capCap:'détecteur capacitif', capOpt:'détecteur photoélectrique', capMag:'détecteur magnétique', capUs:'détecteur à ultrasons', logo:'module logique LOGO!', vfd:'variateur de fréquence', vfdm:'variateur de fréquence monophasé', demp:'démarreur progressif', pot:'potentiomètre',
   disj2:'disjoncteur bipolaire', transfo:'transformateur', transfo3:'transformateur', fdcNF:'fin de course NF', fdcNO:'fin de course NO', lampe:'lampe', voyant:'voyant', sonnerie:'sonnerie', moteur:'moteur triphasé', motor6:'moteur 6 bornes', dahlander:'moteur Dahlander'};
-const SKIP = new Set(['jonction','report','defaut','bande','porte','pupitre','monte','multimetre']);
+const SKIP = new Set(['jonction','report','texte','defaut','bande','porte','pupitre','monte','multimetre']);
 function structOf(type){
   const t = T[type];
   if(SKIP.has(type)) return null;
@@ -5061,7 +5132,7 @@ exBody.addEventListener('click', e => {
 
 /* ---------- persistence & sharing ---------- */
 const STORE = 'banc-cablage-v1';
-const APP_VERSION = '9.41';
+const APP_VERSION = '9.43';
 function save(){ wsSet(STORE, JSON.stringify({S, consigne, v: APP_VERSION})); }
 function restore(){ try{ const d = JSON.parse(wsGet(STORE) || 'null'); if(d && d.S && Array.isArray(d.S.comps) && d.S.comps.length){ S = d.S; consigne = d.consigne || null;
       if(consigne && consigne.kind === 'ex' && EDITION !== 'prof'){ S = {comps:[], wires:[], next:d.S.next || 1}; consigne = null; return false; }
@@ -5103,6 +5174,8 @@ $('#btnClear').onclick = () => {
 $('#btnEx').onclick = () => { renderExList(); $('#mEx').hidden = false; };
 $('#btnHelp').onclick = () => { $('#mHelp').hidden = false; };
 const HIST = [
+  {v:'9.43', d:'30 novembre 2026', t:'Tracé des fils modifiable', l:['Quand on sélectionne un fil, un petit carré apparaît au milieu de chaque tronçon : on le glisse pour déplacer le tronçon. Le bouton « Retracer automatiquement » remet le tracé d’origine.']},
+  {v:'9.42', d:'30 novembre 2026', t:'Zones de texte', l:['Nouveau composant « Zone de texte » (groupe Câblage) : on le pose où on veut, on écrit dans le panneau de propriétés (énoncé d’un exercice, consignes…), on règle la largeur et la taille. Le texte passe à la ligne tout seul et reste dans le dessin exporté.']},
   {v:'9.41', d:'30 novembre 2026', t:'Folios partout hors bâtiment, reports libres, rotation à l’espace', l:['Tout ce qui n’est pas du bâtiment se dessine sur folio, aussi en mode prof.', 'Reports de folio : on en pose autant qu’on veut, puis on les relie deux à deux (bouton « Relier à un autre report » ou liste). Le repère s’écrit dans le prolongement de la flèche.', 'Barre d’espace : fait tourner l’appareil sélectionné ou en cours de pose (sans sélection, elle bascule toujours entre montage et simulation).']},
   {v:'9.40', d:'30 novembre 2026', t:'Reports de folio et épissures repérées', l:['Nouveau composant « Report de folio » (groupe Câblage) : on pose un report sur un folio, puis le report correspondant sur l’autre ; ils se relient tout seuls et forment un seul fil. Chaque flèche indique où se trouve l’autre (ex. → 2/3B).', 'En folio, les points de jonction deviennent des épissures avec un repère automatique (ex. -1X2A).']},
   {v:'9.39', d:'30 novembre 2026', t:'Sélection de groupe sur les folios', l:['Bouton « Sélection » (ou Maj + glisser) : on entoure plusieurs appareils, ils sont sélectionnés avec leurs fils, puis on les déplace ensemble, même sur un autre folio. Maj + clic ajoute ou retire un appareil. Suppr supprime le groupe.']},
