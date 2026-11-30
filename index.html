@@ -314,6 +314,8 @@ button{cursor:pointer}
 .sym .mtxt{font-size:17px}
 .sym .mtxt.s{font-size:12px}
 .sym .stxt{font-size:14px;letter-spacing:.04em}
+.rbrect{fill:rgba(10,110,200,.08);stroke:#0a6ec8;stroke-width:1.5;stroke-dasharray:6 4}
+.sym.msel .selbox{stroke:#0a6ec8;stroke-width:1.5;stroke-dasharray:5 4;fill:rgba(10,110,200,.07)}
 .sym.sel .selbox{stroke:var(--accent);stroke-width:1.5;stroke-dasharray:5 4;fill:rgba(217,82,12,.06)}
 .sym.act{cursor:pointer}
 @keyframes shake{0%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}100%{transform:rotate(-6deg)}}
@@ -542,7 +544,7 @@ button{cursor:pointer}
 .filc span{font-size:14px;color:var(--ink-soft);line-height:1.4}
 .filc svg{width:56px;height:56px;stroke:var(--accent);fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 #btnFil b{font-weight:700}
-#btnLibre[aria-pressed="true"],#btnFolio[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+#foSel[aria-pressed="true"],#btnLibre[aria-pressed="true"],#btnFolio[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
 .ex{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:6px;background:var(--paper);color:var(--ink)}
 .ex b{font-family:var(--font-display);font-size:18px;font-weight:700}
 .ex p{margin:0;font-size:14px;color:var(--ink-soft)}
@@ -614,7 +616,7 @@ textarea#codeTxt{width:100%;box-sizing:border-box;min-height:180px;font-family:v
       </div>
       <div class="card hint" id="hint" hidden></div>
       <div class="card toast" id="toast" hidden></div>
-      <div class="card" id="foBar" hidden><button class="btn" id="foMin" type="button" title="Réduire / agrandir cet onglet" aria-expanded="true">–</button><b>Folios</b><button class="btn" id="foMinus" type="button" title="Retirer le dernier folio">−</button><span id="foN"></span><button class="btn" id="foPlus" type="button" title="Ajouter un folio">+</button><span class="fo-sep"></span><button class="btn" id="foOr" type="button" title="Basculer entre portrait et paysage (A4)">Paysage</button><span>Col.</span><button class="btn" id="foCm" type="button" title="Retirer une colonne (sur tous les folios)">−</button><span id="foC"></span><button class="btn" id="foCp" type="button" title="Ajouter une colonne (sur tous les folios)">+</button><span>Lig.</span><button class="btn" id="foRm" type="button" title="Retirer une ligne (sur tous les folios)">−</button><span id="foR"></span><button class="btn" id="foRp" type="button" title="Ajouter une ligne (sur tous les folios)">+</button><input id="foTitle" maxlength="70" placeholder="Titre du dessin" aria-label="Titre du dessin"><button class="btn ghost" id="foOff" type="button" title="Quitter les folios">Quitter</button></div>
+      <div class="card" id="foBar" hidden><button class="btn" id="foMin" type="button" title="Réduire / agrandir cet onglet" aria-expanded="true">–</button><b>Folios</b><button class="btn" id="foMinus" type="button" title="Retirer le dernier folio">−</button><span id="foN"></span><button class="btn" id="foPlus" type="button" title="Ajouter un folio">+</button><span class="fo-sep"></span><button class="btn" id="foSel" type="button" aria-pressed="false" title="Sélection : glisse un rectangle sur le folio pour prendre plusieurs appareils et leurs fils, puis déplace-les (Maj + glisser fait la même chose)">Sélection</button><button class="btn" id="foOr" type="button" title="Basculer entre portrait et paysage (A4)">Paysage</button><span>Col.</span><button class="btn" id="foCm" type="button" title="Retirer une colonne (sur tous les folios)">−</button><span id="foC"></span><button class="btn" id="foCp" type="button" title="Ajouter une colonne (sur tous les folios)">+</button><span>Lig.</span><button class="btn" id="foRm" type="button" title="Retirer une ligne (sur tous les folios)">−</button><span id="foR"></span><button class="btn" id="foRp" type="button" title="Ajouter une ligne (sur tous les folios)">+</button><input id="foTitle" maxlength="70" placeholder="Titre du dessin" aria-label="Titre du dessin"><button class="btn ghost" id="foOff" type="button" title="Quitter les folios">Quitter</button></div>
       <div class="card zoomer">
         <button id="zIn" title="Zoomer">+</button><button id="zOut" title="Dézoomer">−</button><button id="zFit" title="Tout afficher" style="font-size:14px">⤢</button>
       </div>
@@ -1736,6 +1738,9 @@ const TIMED = new Set(['bobineTON','bobineTOF','minuterie']);
 let S = {comps:[], wires:[], next:1};
 let mode = 'edit';
 let sel = null;            // {k:'c'|'w', id}
+let msel = new Set();      // sélection multiple (folios) : ids d'appareils
+let selTool = false;       // outil « Sélection » de la barre des folios
+let rb = null;             // rectangle de sélection en cours {x0,y0,x1,y1}
 let placing = null;        // type key
 let wiring = null;         // {a:{c,p}, pts:[]}
 let cursor = {x:0, y:0};
@@ -2447,9 +2452,9 @@ function compSVG(c, extraCls){
   const ref = t.contact ? actM[c.label] : null;
   const timed = ref && TIMED.has(ref.type) && !c.inst;
   const [bx, by, bw, bh] = boxOf(c);
-  const isSel = sel && sel.k === 'c' && sel.id === c.id;
+  const isSel = (sel && sel.k === 'c' && sel.id === c.id) || msel.has(c.id);
   const actCls = mode === 'sim' && (t.manual || t.protect || t.rcd || t.prox || c.type === 'alim24' || isPLC(c) || c.type === 'thermal3' || isBande(c) || c.type === 'monte' || isMM(c) || c.type === 'pont' || c.type === 'source230' || c.type === 'source400' || t.vfd || c.type === 'pot' || c.type === 'pupitre' || r.burned) ? ' act' : '';
-  return `<g class="sym${isSel ? ' sel' : ''}${actCls}${extraCls || ''}" data-c="${c.id}" transform="translate(${c.x} ${c.y}) rotate(${(c.rot || 0) * 90})">` +
+  return `<g class="sym${isSel ? ' sel' : ''}${msel.has(c.id) ? ' msel' : ''}${actCls}${extraCls || ''}" data-c="${c.id}" transform="translate(${c.x} ${c.y}) rotate(${(c.rot || 0) * 90})">` +
     `<rect class="hit" x="${bx}" y="${by}" width="${bw}" height="${bh}"/>` +
     (isSel ? `<rect class="selbox" x="${bx - 4}" y="${by - 4}" width="${bw + 8}" height="${bh + 8}" rx="6"/>` : '') +
     (foRel(c) ? `<rect class="relbox" x="${bx - 6}" y="${by - 6}" width="${bw + 12}" height="${bh + 12}" rx="8"/>` : '') +
@@ -3347,6 +3352,7 @@ $('#foCp').onclick = () => foResize(1, 0); $('#foCm').onclick = () => foResize(-
 $('#foRp').onclick = () => foResize(0, 1); $('#foRm').onclick = () => foResize(0, -1);
 window.addEventListener('resize', () => { if(S.fo) renderFoBar(); });
 $('#foMin').onclick = () => { foMin = !foMin; renderFoBar(); };
+$('#foSel').onclick = () => { selTool = !selTool; $('#foSel').setAttribute('aria-pressed', selTool ? 'true' : 'false'); if(!selTool){ msel = new Set(); render(); } };
 $('#foOff').onclick = () => $('#btnFolio').onclick();
 $('#foTitle').oninput = e => { if(S.fo){ S.fo.title = e.target.value; save(); gB.innerHTML = (S.sv ? svBG() : planBG()) + foBG(); } };
 
@@ -3371,7 +3377,7 @@ function render(){
       if(mode === 'sim' && AIR && (AIR.isP(key(wr.a.c, wr.a.p)) || AIR.isP(key(wr.b.c, wr.b.p)))){ cls += ' live'; style = ' style="stroke:var(--air-on)"'; }
     } else if(S.plan){ cls += ' pw'; style = ` style="stroke:${wr.col === 'vj' ? '#e0b500' : planColor(wr)}"`; if(wr.col === 'vj') w += `<polyline class="wire pw" points="${ps}" style="stroke:#2f9e44"/>`; if(wr.col === 'vj') cls += ' vj'; }
     else if(mode === 'sim' && SIM){ const col = phaseColor(SIM.idNet(key(wr.a.c, wr.a.p))); if(col){ style = ` style="stroke:${col}"`; cls += ' live'; } }
-    if(sel && sel.k === 'w' && sel.id === wr.id){ cls += ' sel'; w += `<polyline class="wsel" points="${ps}"/>`; }
+    if((sel && sel.k === 'w' && sel.id === wr.id) || (msel.size && msel.has(wr.a.c) && msel.has(wr.b.c))){ cls += ' sel'; w += `<polyline class="wsel" points="${ps}"/>`; }
     if(S.plan && BADW.has(wr.id)) w += `<polyline class="badw" points="${ps}"/>`;
     w += `<polyline class="${cls}" points="${ps}"${style}/><polyline class="whit" data-w="${wr.id}" points="${ps}"/>`;
   }
@@ -3410,6 +3416,7 @@ function render(){
 }
 function renderOverlay(){
   let o = '';
+  if(rb) o += `<rect class="rbrect" x="${Math.min(rb.x0, rb.x1)}" y="${Math.min(rb.y0, rb.y1)}" width="${Math.abs(rb.x1 - rb.x0)}" height="${Math.abs(rb.y1 - rb.y0)}"/>`;
   if(wiring){
     const a = byId(wiring.a.c);
     if(a){ const pts = expand([pinPos(a, wiring.a.p), ...wiring.pts, {x: snapV(cursor.x), y: snapV(cursor.y)}]); o += `<polyline class="rubber" points="${pts.map(p => p.x + ',' + p.y).join(' ')}"/>`; }
@@ -3627,6 +3634,7 @@ function newComp(type, x, y, props){
 }
 function rotateSel(){ if(S.sv) return; const c = sel && sel.k === 'c' && byId(sel.id); if(!c || isMM(c)) return; snap(); c.rot = ((c.rot || 0) + 1) % 4; changed(); }
 function deleteSel(){
+  if(msel.size && S.fo){ snap(); const ids = msel; S.comps = S.comps.filter(c => !ids.has(c.id)); S.wires = S.wires.filter(w => !ids.has(w.a.c) && !ids.has(w.b.c)); msel = new Set(); sel = null; changed(); return; }
   if(!sel) return;
   if(S.plan && sel.k === 'c' && !(byId(sel.id) || {}).wago){ flash('Les appareils restent dans leurs boîtes. Tu peux supprimer les conducteurs.'); return; }
   if(S.sv && sel.k === 'c' && !(byId(sel.id) || {}).mob){ flash(S.svFree ? 'S0 et l’arrivée 230 V font partie du panneau : on ne les retire pas.' : 'Les appareils du simulateur sont fixés au panneau : tu peux seulement tirer ou retirer des cordons.'); return; }
@@ -3636,7 +3644,7 @@ function deleteSel(){
   else S.wires = S.wires.filter(w => w.id !== sel.id);
   sel = null; changed();
 }
-function cancelAction(){ wiring = null; placing = null; document.querySelectorAll('.pitem.on').forEach(e => e.classList.remove('on')); render(); }
+function cancelAction(){ wiring = null; placing = null; msel = new Set(); rb = null; document.querySelectorAll('.pitem.on').forEach(e => e.classList.remove('on')); render(); }
 function addWire(a, b, pts){ S.wires.push(Object.assign({id: 'w' + (S.next++), a, b, pts: S.plan ? [] : (pts || [])}, S.plan ? {col: PCOL} : {})); }
 
 function splitWireAt(w, P){
@@ -3686,6 +3694,7 @@ svg.addEventListener('pointerdown', e => {
     if(pc){ const P = mmTip(pc, +pi); down = {x: e.clientX, y: e.clientY, wp, probe:{cid: pcid, i: +pi, ox: P.x - wp.x, oy: P.y - wp.y}, moved:false, view:{...view}}; return; } }
   down = {x: e.clientX, y: e.clientY, wp, pin: pinEl && pinEl.dataset.pin, cid: cEl && cEl.dataset.c, wid: wEl && wEl.dataset.w, moved:false, view:{...view}};
   if(down.pin && !down.cid){ down.cid = down.pin.split(':')[0]; }
+  down.add = mode === 'edit' && !!S.fo && !wiring && !placing && (selTool || e.shiftKey || e.ctrlKey || e.metaKey);
   if(mode === 'sim' && consigne && consigne.dep){
     if(down.pin && (DEPT.tool === 'V' || DEPT.tool === 'R') && depProbe(down.pin)){ down.simHandled = true; return; }
     if(DEPT.tool === 'D' && depPick(e)){ down.simHandled = true; return; }
@@ -3718,9 +3727,28 @@ svg.addEventListener('pointermove', e => {
     if(!down.moved && Math.hypot(dx, dy) > 6){
       down.moved = true;
       const c = down.cid && byId(down.cid);
-      if((mode === 'edit' && c && !wiring && !placing && (!S.plan || isMM(c)) && (!S.sv || c.mob || isMM(c))) || (mode === 'sim' && isMM(c))){
+      if(down.add && !down.cid){ down.rb = true; if(!(e.shiftKey || e.ctrlKey || e.metaKey)) msel = new Set(); }
+      else if(down.cid && c && msel.size > 1 && msel.has(c.id) && mode === 'edit' && S.fo){ snap(); down.drag = {c, ox: down.wp.x - c.x, oy: down.wp.y - c.y, grp: true}; }
+      else if((mode === 'edit' && c && !wiring && !placing && (!S.plan || isMM(c)) && (!S.sv || c.mob || isMM(c))) || (mode === 'sim' && isMM(c))){
         snap(); down.drag = {c, ox: down.wp.x - c.x, oy: down.wp.y - c.y}; sel = {k:'c', id:c.id};
       } else down.pan = true;
+    }
+    if(down.rb){ rb = {x0: down.wp.x, y0: down.wp.y, x1: w.x, y1: w.y}; renderOverlay(); return; }
+    if(down.drag && down.drag.grp){
+      const c = down.drag.c, G = [...msel].map(id => byId(id)).filter(Boolean), m = 4;
+      let dx = snapV(w.x - down.drag.ox) - c.x, dy = snapV(w.y - down.drag.oy) - c.y;
+      let ux0 = 1e9, ux1 = -1e9, uy0 = 1e9, uy1 = -1e9;
+      G.forEach(g => { const [bx, by, bw, bh] = boxOf(g); [[bx, by], [bx + bw, by], [bx, by + bh], [bx + bw, by + bh]].forEach(([a, b]) => { const [rx, ry] = rot(a, b, g.rot || 0); ux0 = Math.min(ux0, g.x + rx); ux1 = Math.max(ux1, g.x + rx); uy0 = Math.min(uy0, g.y + ry); uy1 = Math.max(uy1, g.y + ry); }); });
+      const x0 = foFolioOf(c.x + dx) * foPitch();
+      if(ux1 - ux0 <= foFW() - 2 * m) dx = Math.max(x0 + m - ux0, Math.min(x0 + foFW() - m - ux1, dx));
+      if(uy1 - uy0 <= foH() - 2 * m) dy = Math.max(m - uy0, Math.min(foH() - m - uy1, dy));
+      dx = snapV(dx); dy = snapV(dy);
+      if(dx || dy){
+        G.forEach(g => { g.x += dx; g.y += dy; if(isMM(g)) (g.pr || []).forEach(p => { if(p && !p.k && p.x != null){ p.x += dx; p.y += dy; } }); });
+        S.wires.forEach(wr => { if(msel.has(wr.a.c) && msel.has(wr.b.c)) (wr.pts || []).forEach(p => { p.x += dx; p.y += dy; }); });
+        render();
+      }
+      return;
     }
     if(down.drag){
       const c = down.drag.c, q = foClampC(c, snapV(w.x - down.drag.ox), snapV(w.y - down.drag.oy)), nx = q.x, ny = q.y;
@@ -3740,7 +3768,19 @@ function endPointer(e){
   if(d.probe){ PDRAG = false; mmDrop(d.probe, d.moved); return; }
   if(d.cancel) return;
   if(d.meter && !d.moved && !d.drag){ meterClick(byId(d.cid), d.wp); return; }
+  if(d.rb){
+    const r = rb; rb = null;
+    if(r){
+      const X0 = Math.min(r.x0, r.x1), X1 = Math.max(r.x0, r.x1), Y0 = Math.min(r.y0, r.y1), Y1 = Math.max(r.y0, r.y1);
+      S.comps.forEach(c => { const [bx, by, bw, bh] = boxOf(c); const q = [[bx, by], [bx + bw, by + bh]].map(([a, b]) => rot(a, b, c.rot || 0)); const cx0 = c.x + Math.min(q[0][0], q[1][0]), cx1 = c.x + Math.max(q[0][0], q[1][0]), cy0 = c.y + Math.min(q[0][1], q[1][1]), cy1 = c.y + Math.max(q[0][1], q[1][1]);
+        if(cx1 >= X0 && cx0 <= X1 && cy1 >= Y0 && cy0 <= Y1) msel.add(c.id); });
+      sel = null;
+      if(msel.size) flash(msel.size + ' élément' + (msel.size > 1 ? 's' : '') + ' sélectionné' + (msel.size > 1 ? 's' : '') + ' : glisse-en un pour déplacer le groupe (même sur un autre folio), Suppr pour les supprimer.');
+    }
+    render(); return;
+  }
   if(d.drag){ save(); render(); return; }
+  if(d.add && !d.moved && d.cid && mode === 'edit'){ if(msel.has(d.cid)) msel.delete(d.cid); else msel.add(d.cid); sel = null; render(); return; }
   if(d.moved || d.simHandled || mode === 'sim') return;
   editClick(d);
 }
@@ -3758,6 +3798,7 @@ svg.addEventListener('wheel', e => {
 const clampS = s => Math.min(3, Math.max(0.3, s));
 
 function editClick(d){
+  if(msel.size){ msel = new Set(); }
   if(placing && S.sv && placing !== 'multimetre' && !(S.svFree && T[placing].group === 'sv')){ flash('Sur le simulateur, les appareils sont déjà en place : tire seulement les cordons.'); cancelAction(); return; }
   if(placing === 'wago'){
     if(!S.plan){ cancelAction(); return; }
@@ -4176,7 +4217,7 @@ requestAnimationFrame(frame);
 function setMode(m){
   if(m === 'sim' && mode !== 'sim' && needName('passer en simulation')) return;
   if(m === 'edit' && S.dep){ flash('Pendant une recherche de panne, on ne modifie pas le schéma. Termine-la ou charge un autre défi.'); return; }
-  mode = m; wiring = null; placing = null; sel = null;
+  mode = m; wiring = null; placing = null; sel = null; msel = new Set();
   document.querySelectorAll('.pitem.on').forEach(e => e.classList.remove('on'));
   $('#mEdit').setAttribute('aria-pressed', m === 'edit'); $('#mSim').setAttribute('aria-pressed', m === 'sim');
   rtMap.clear(); events = []; warnings = []; OFF_FLAG = false; SIM = null; badPins = [];
@@ -4965,7 +5006,7 @@ exBody.addEventListener('click', e => {
 
 /* ---------- persistence & sharing ---------- */
 const STORE = 'banc-cablage-v1';
-const APP_VERSION = '9.38';
+const APP_VERSION = '9.39';
 function save(){ wsSet(STORE, JSON.stringify({S, consigne, v: APP_VERSION})); }
 function restore(){ try{ const d = JSON.parse(wsGet(STORE) || 'null'); if(d && d.S && Array.isArray(d.S.comps) && d.S.comps.length){ S = d.S; consigne = d.consigne || null;
       if(consigne && consigne.kind === 'ex' && EDITION !== 'prof'){ S = {comps:[], wires:[], next:d.S.next || 1}; consigne = null; return false; }
@@ -5007,6 +5048,7 @@ $('#btnClear').onclick = () => {
 $('#btnEx').onclick = () => { renderExList(); $('#mEx').hidden = false; };
 $('#btnHelp').onclick = () => { $('#mHelp').hidden = false; };
 const HIST = [
+  {v:'9.39', d:'30 novembre 2026', t:'Sélection de groupe sur les folios', l:['Bouton « Sélection » (ou Maj + glisser) : on entoure plusieurs appareils, ils sont sélectionnés avec leurs fils, puis on les déplace ensemble, même sur un autre folio. Maj + clic ajoute ou retire un appareil. Suppr supprime le groupe.']},
   {v:'9.38', d:'30 novembre 2026', t:'Folios obligatoires en électrotechnique', l:['Pour les élèves de la filière électrotechnique, le dessin se fait toujours sur folio : le bouton « Folios » disparaît et on ne peut plus poser ni déplacer d’appareil ou de point de fil en dehors d’une page.', 'La filière bâtiment reste inchangée.']},
   {v:'9.37', d:'30 novembre 2026', t:'Folios et repères automatiques', l:['Nouveau bouton « Folios » : le dessin se fait sur des folios avec cartouche (titre, nom de l’élève, date, numéro de folio), colonnes et lignes comme dans QElectroTech.', 'Le repère des appareils se calcule d’après leur position : tiret, folio, classe, colonne, ligne (par exemple -2KM3E). Il change quand on déplace l’appareil.', 'Un contact est lié à son organe (bobine, bouton…) et reprend son repère ; ses bornes se numérotent 13/14, 11/12, 23/24… ; son emplacement s’affiche sous l’organe.', 'Un contact non lié reste orange ; en sélectionnant un élément, tous ceux qui lui sont liés s’éclairent en bleu.', 'Les folios s’utilisent aussi dans les défis de câblage : chaque appareil garde le nom de la consigne (S1, KM1…) en plus de son repère, et la vérification du défi reste la même.', 'Fins de course, capteurs et moteurs reçoivent un repère par position ; la bande, la porte et le monte-charge les retrouvent grâce à un lien choisi dans une liste ; un contact peut être lié à un fin de course.']},
   {v:'9.26', d:'26 novembre 2026', t:'Schéma dans le rapport de TP', l:['Ouvert depuis un rapport de TP de la Plateforme technique, la capture propose « Joindre au rapport de TP » : le schéma s’ajoute aux annexes du rapport de l’élève.']},
@@ -5120,7 +5162,7 @@ document.addEventListener('keydown', e => {
   }
   if(mode !== 'edit') return;
   if(LP && LP.sel && (e.key === 'Delete' || e.key === 'Backspace')){ e.preventDefault(); const b = logoEl.querySelector(LP.sel.b ? '[data-a="delb"]' : '[data-a="delw"]'); if(b) b.click(); return; }
-  if(e.key === 'Delete' || e.key === 'Backspace'){ if(sel){ e.preventDefault(); deleteSel(); } }
+  if(e.key === 'Delete' || e.key === 'Backspace'){ if(sel || msel.size){ e.preventDefault(); deleteSel(); } }
   if(e.key.toLowerCase() === 'r') rotateSel();
 });
 
