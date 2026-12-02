@@ -3246,7 +3246,27 @@ function foPropsReport(c){
   return `<label>Report relié à<select id="pRep"><option value="">— non relié —</option>${L.map(x => `<option value="${x.id}"${c.lk === x.id ? ' selected' : ''}>${esc(name(x))}</option>`).join('')}</select></label>` +
     `<div class="row"><button class="btn" id="pRepGo">${repLink === c.id ? 'Touche maintenant l’autre report…' : 'Relier à un autre report'}</button></div>` + (c.lk ? `<p class="help">Les deux reports forment un seul fil : le courant passe de l’un à l’autre. La flèche indique où se trouve l’autre extrémité.</p>` : '<p class="help">Pose tous les reports que tu veux, puis relie-les deux à deux : touche « Relier à un autre report » puis le report correspondant, ou choisis-le dans la liste.</p>');
 }
-function folioSync(){
+/* noms d'origine de la consigne (KM1, F1, S1…) → repères actuels du folio : le texte de la consigne suit les déplacements */
+let FOSIG = '', FOBUSY = false;
+function foNames(){
+  const m = new Map(); if(!S.fo) return m;
+  [false, true].forEach(ct => S.comps.forEach(c => { if(c.rl && c.label && c.rl !== c.label && !m.has(c.rl) && !!T[c.type].contact === ct) m.set(c.rl, c.label); }));
+  return m;
+}
+function foRename(txt){
+  if(!txt || !S.fo) return txt;
+  const m = foNames(); if(!m.size) return txt;
+  const keys = [...m.keys()].sort((a, b) => b.length - a.length).map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return String(txt).replace(new RegExp("(^|[^A-Za-z0-9'])(" + keys.join('|') + ")(?![A-Za-z0-9'])", 'g'), (x, pre, k) => pre + m.get(k));
+}
+function foConsSync(){
+  if(FOBUSY || !consigne) return;
+  const sg = [...foNames()].map(([a, b]) => a + '>' + b).join('|');
+  if(sg === FOSIG) return;
+  FOSIG = sg; FOBUSY = true; try{ renderConsigne(); }finally{ FOBUSY = false; }
+}
+function folioSync(){ folioSync0(); foConsSync(); }
+function folioSync0(){
   reportSync();
   if(!S.fo && foForced() && foEligible()){ foEnable(); setTimeout(fit, 0); }
   if(!S.fo) return;
@@ -4670,7 +4690,7 @@ function renderConsigne0(){
   consEl.hidden = false;
   const c = consigne;
   if(c.kind === 'dep'){
-    let h = `<div class="k">Recherche de panne</div><h4>${esc(c.title)}</h4>${c.dep.step === 1 && !c.dep.done ? `<p>${esc(c.text)}</p>` : ''}` + depHTML(c);
+    let h = `<div class="k">Recherche de panne</div><h4>${esc(c.title)}</h4>${c.dep.step === 1 && !c.dep.done ? `<p>${esc(foRename(c.text))}</p>` : ''}` + depHTML(c);
     const dc = depCur(), df = EDITION === 'prof' ? depFault() : null;
     h += `<div class="stamp">${EDITION === 'eleve' ? `Élève : <b>${esc(studentName() || 'nom non indiqué')}</b> · ` : ''}${esc(new Date(c.dep.t0).toLocaleDateString('fr-BE'))}${dc ? ` · Code de la panne : <b>${esc(dc)}</b>` : ''}` +
       (df ? `<details class="depsol"><summary>Prof : voir la panne</summary><b>${esc(df.d)}</b></details>` : '') + `</div>`;
@@ -4679,7 +4699,7 @@ function renderConsigne0(){
     bindDep(c); return;
   }
   const svx = EX[c.key] && EX[c.key].sv;
-  let h = `<div class="k">${EX[c.key] && EX[c.key].pup ? (c.kind === 'defi' ? 'Pupitre à équiper' : 'Pupitre · solution') : EX[c.key] && EX[c.key].q3 ? (c.kind === 'defi' ? '3Q · câblage sur le modèle' : '3Q · solution') : svx ? (c.kind === 'defi' ? 'Simulateur du local' : 'Simulateur · solution') : c.kind === 'defi' ? (c.fiche ? 'Fiche · ' : 'Défi · ') + esc(LVL[c.lvl || 1]) : 'Exemple'}</div><h4>${esc(c.title)}</h4>${c.fiche && c.fiche.step !== 'pr' && !c.fiche.only ? '' : `<p>${esc(c.text)}</p>`}`;
+  let h = `<div class="k">${EX[c.key] && EX[c.key].pup ? (c.kind === 'defi' ? 'Pupitre à équiper' : 'Pupitre · solution') : EX[c.key] && EX[c.key].q3 ? (c.kind === 'defi' ? '3Q · câblage sur le modèle' : '3Q · solution') : svx ? (c.kind === 'defi' ? 'Simulateur du local' : 'Simulateur · solution') : c.kind === 'defi' ? (c.fiche ? 'Fiche · ' : 'Défi · ') + esc(LVL[c.lvl || 1]) : 'Exemple'}</div><h4>${esc(c.title)}</h4>${c.fiche && c.fiche.step !== 'pr' && !c.fiche.only ? '' : `<p>${esc(foRename(c.text))}</p>`}`;
   if(c.fiche && EX[c.key]){
     h += ficheHTML(c);
     if(c.fiche.step !== 'pr'){
@@ -4697,7 +4717,7 @@ function renderConsigne0(){
     if(c.lvl === 3) h += `<p class="help" style="margin:0;color:var(--muted);font-size:13px">Respecte les repères : sélectionne chaque composant pour lui donner le bon repère.</p>`;
   }
   if(c.kind === 'defi'){
-    if(c.feedback) h += `<div class="feedback ${c.feedback.ok ? 'ok' : 'ko'}">${esc(c.feedback.text)}</div>`;
+    if(c.feedback) h += `<div class="feedback ${c.feedback.ok ? 'ok' : 'ko'}">${esc(foRename(c.feedback.text))}</div>`;
     if(!(svx && svx.free)) h += `<div class="row"><button class="btn primary" id="cCheck">${EX[c.key] && EX[c.key].pup ? 'Vérifier mon pupitre' : 'Vérifier mon câblage'}</button>${EDITION === 'prof' ? '<button class="btn" id="cSol">Voir la solution</button>' : ''}</div>`;
     if(EDITION === 'eleve') h += `<div class="stamp">Élève : <b>${esc(studentName() || 'nom non indiqué')}</b>${c.feedback ? ' · vérifié le ' + esc(c.feedback.when) : ''}<br>Essais : <b>${esc(triesText(tkey(c)))}</b></div>`;
     else h += `<div class="stamp">Essais sur cet appareil : <b>${esc(triesText(tkey(c)))}</b> <button class="btn" id="cReset" style="padding:2px 8px;font-size:12.5px;margin-left:4px">Remettre à zéro</button></div>`;
@@ -5143,7 +5163,7 @@ exBody.addEventListener('click', e => {
 
 /* ---------- persistence & sharing ---------- */
 const STORE = 'banc-cablage-v1';
-const APP_VERSION = '9.44';
+const APP_VERSION = '9.45';
 function save(){ wsSet(STORE, JSON.stringify({S, consigne, v: APP_VERSION})); }
 function restore(){ try{ const d = JSON.parse(wsGet(STORE) || 'null'); if(d && d.S && Array.isArray(d.S.comps) && d.S.comps.length){ S = d.S; consigne = d.consigne || null;
       if(consigne && consigne.kind === 'ex' && EDITION !== 'prof'){ S = {comps:[], wires:[], next:d.S.next || 1}; consigne = null; return false; }
@@ -5185,6 +5205,7 @@ $('#btnClear').onclick = () => {
 $('#btnEx').onclick = () => { renderExList(); $('#mEx').hidden = false; };
 $('#btnHelp').onclick = () => { $('#mHelp').hidden = false; };
 const HIST = [
+  {v:'9.45', d:'2 décembre 2026', t:'Consigne qui suit les repères', l:['En folio, les noms de la consigne (KM1, F1, S1…) sont remplacés par les repères du schéma et se mettent à jour quand on déplace un appareil. Les messages de vérification suivent aussi.']},
   {v:'9.44', d:'30 novembre 2026', t:'PDF des folios et sauvegarde du travail', l:['Nouveau bouton « Fichier » : « Exporter en PDF » crée un seul PDF avec une page A4 par folio (cartouche compris) ; « Enregistrer mon travail » crée un fichier à rouvrir plus tard, sur n’importe quel appareil, avec « Ouvrir un travail enregistré ».']},
   {v:'9.43', d:'30 novembre 2026', t:'Tracé des fils modifiable', l:['Quand on sélectionne un fil, un petit carré apparaît au milieu de chaque tronçon : on le glisse pour déplacer le tronçon. Le bouton « Retracer automatiquement » remet le tracé d’origine.']},
   {v:'9.42', d:'30 novembre 2026', t:'Zones de texte', l:['Nouveau composant « Zone de texte » (groupe Câblage) : on le pose où on veut, on écrit dans le panneau de propriétés (énoncé d’un exercice, consignes…), on règle la largeur et la taille. Le texte passe à la ligne tout seul et reste dans le dessin exporté.']},
@@ -5564,7 +5585,7 @@ async function makeShot(){
       if(a.b || a.l || a.u != null || a.s) info.push({t: `Identification${fi ? ' de « ' + fi.dev + ' »' : ''} : bornes ${a.b || '—'} · leviers ${a.l || '—'} · but : ${a.u != null && BUTS[a.u] ? BUTS[a.u] : '—'}${a.s ? ' · symbole :' : ''}`, f: `500 17px ${col.body}`, c: col.ink, sp: 4, sym: !!a.s});
       ['id', 'cab'].forEach(k => { const fb = f.fb[k]; if(fb) info.push({t: (fb.ok ? '✓ ' : '✗ ') + fb.text, f: `600 17px ${col.body}`, c: fb.ok ? col.ok : col.danger, sp: 4}); });
     }
-    if(c.kind === 'defi' && c.feedback) info.push({t: (c.feedback.ok ? '✓ ' : '✗ ') + c.feedback.text + (c.feedback.when ? ` (vérifié le ${c.feedback.when})` : ''), f: `600 17px ${col.body}`, c: c.feedback.ok ? col.ok : col.danger, sp: 4});
+    if(c.kind === 'defi' && c.feedback) info.push({t: (c.feedback.ok ? '✓ ' : '✗ ') + foRename(c.feedback.text) + (c.feedback.when ? ` (vérifié le ${c.feedback.when})` : ''), f: `600 17px ${col.body}`, c: c.feedback.ok ? col.ok : col.danger, sp: 4});
     if(c.kind === 'defi'){
       const tk = tkey(c), et = c.fiche ? (c.fiche.only ? 'Essais : ' + triesText(tk + ':cab')
         : `Essais — identification : ${triesText(tk + ':id')} · schéma de principe : ${triesText(tk)} · schéma de câblage : ${triesText(tk + ':cab')}`) : 'Essais : ' + triesText(tk);
