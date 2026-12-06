@@ -1,3 +1,5 @@
+> **Le Banc de câblage a déménagé dans la Plateforme technique** : https://isr-maintenance.github.io/plateforme/apps/banc/ (code dans le dépôt isr-maintenance/plateforme, dossiers `apps/` et `apps-script/`). Cette adresse renvoie vers la nouvelle en emportant les données du navigateur. La dernière version autonome (pour une autre école) est l'étiquette `autonome-2026-12`.
+
 # Banc de câblage
 
 Simulateur de schémas électriques de l’Institut Saint-Roch (Marche-en-Famenne) : câblage, simulation, exemples et défis.
